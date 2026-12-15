@@ -4,13 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>Jarvis</title>
+  <title>J.A.R.V.I.S.</title>
   <link rel="icon" href="icon.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body data-state="idle">
   <header class="topbar">
-    <div class="brand">Jarvis</div>
+    <div class="brand">J.A.R.V.I.S.</div>
     <div class="topbar-right">
       <span id="engine" class="engine"></span>
       <button id="settingsBtn" class="icon-btn" type="button" aria-label="Ajustes" aria-expanded="false" aria-controls="settings">
@@ -37,6 +37,13 @@
         <span><strong>Respuestas en voz alta</strong></span>
         <input type="checkbox" id="speakOn" class="switch" checked />
       </label>
+      <label class="row">
+        <span>
+          <strong>Subtítulos</strong>
+          <small>Muestra la respuesta de Jarvis bajo el reactor.</small>
+        </span>
+        <input type="checkbox" id="subtitles" class="switch" />
+      </label>
       <input type="checkbox" id="mute" hidden />
       <label class="row stack">
         <strong>Tu ciudad</strong>
@@ -56,34 +63,34 @@
   </header>
 
   <main class="stage">
-    <section class="hero">
-      <button id="reactor" class="orb" type="button" aria-label="Hablar con Jarvis">
-        <canvas id="orbCanvas" width="320" height="320" aria-hidden="true"></canvas>
-      </button>
-      <p id="status" class="status" role="status">Pulsa el orbe o la barra espaciadora para hablar</p>
-      <p id="live" class="live" aria-live="polite"></p>
+    <button id="reactor" class="reactor" type="button" aria-label="Hablar con Jarvis">
+      <canvas id="orbCanvas" aria-hidden="true"></canvas>
+    </button>
+    <p id="status" class="status" role="status">Pulsa el reactor o la barra espaciadora para hablar</p>
+    <p id="live" class="live" aria-live="polite"></p>
+    <p id="caption" class="caption" aria-live="polite" hidden></p>
+    <p id="support" class="support" role="alert"></p>
 
-      <div class="suggestions" id="suggestions">
-        <button type="button">¿Qué tiempo hará mañana?</button>
-        <button type="button">Resúmeme las noticias de hoy</button>
-        <button type="button">Ayúdame a planificar mi semana</button>
-      </div>
-    </section>
-
-    <section id="log" class="log" aria-live="polite" aria-label="Conversación"></section>
+    <!-- La conversación se guarda, pero no se muestra -->
+    <section id="log" class="log" aria-hidden="true" hidden></section>
   </main>
 
-  <footer class="composer-wrap">
-    <p id="support" class="support"></p>
-    <form id="form" class="composer">
+  <footer class="dock">
+    <form id="form" class="composer" hidden>
       <input id="input" type="text" placeholder="Escribe a Jarvis…" autocomplete="off" aria-label="Mensaje para Jarvis" />
-      <button id="micBtn" class="mic" type="button" aria-label="Hablar">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
-      </button>
       <button class="send" type="submit" aria-label="Enviar">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
       </button>
     </form>
+    <div class="dock-buttons">
+      <button id="keyboardBtn" class="round small" type="button" aria-label="Escribir" aria-expanded="false" aria-controls="form">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-9 3h2v2h-2V8Zm0 3h2v2h-2v-2ZM8 8h2v2H8V8Zm0 3h2v2H8v-2Zm-1 2H5v-2h2v2Zm0-3H5V8h2v2Zm9 7H8v-2h8v2Zm0-4h-2v-2h2v2Zm0-3h-2V8h2v2Zm3 3h-2v-2h2v2Zm0-3h-2V8h2v2Z"/></svg>
+      </button>
+      <button id="micBtn" class="round mic" type="button" aria-label="Hablar">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+      </button>
+      <span class="round small spacer" aria-hidden="true"></span>
+    </div>
   </footer>
 
   <script src="orb.js"></script>

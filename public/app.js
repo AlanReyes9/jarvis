@@ -33,10 +33,10 @@
 
   // ---------- Estado visual ----------
   const LABELS = {
-    idle: "Pulsa el orbe o la barra espaciadora para hablar",
+    idle: "Pulsa el reactor o la barra espaciadora para hablar",
     listening: "Te escucho…",
     thinking: "Pensando…",
-    speaking: "Hablando. Pulsa el orbe para interrumpir",
+    speaking: "Hablando. Pulsa el reactor para interrumpir",
   };
   function setState(s, label) {
     state = s;
@@ -115,6 +115,7 @@
     muteBox.checked = !speakOn.checked;
     localStorage.setItem("jarvis.mute", muteBox.checked ? "1" : "0");
     if (muteBox.checked && synth) synth.cancel();
+    caption.hidden = !showCaption() || !caption.textContent;
   };
 
   function speak(text) {
@@ -161,6 +162,21 @@
     };
   }
 
+  // ---------- Subtítulos y errores (la conversación no se muestra) ----------
+  const caption = $("caption");
+  const subtitlesBox = $("subtitles");
+  subtitlesBox.checked = localStorage.getItem("jarvis.subtitles") === "1";
+  const showCaption = () => subtitlesBox.checked || muteBox.checked;
+  subtitlesBox.onchange = () => {
+    localStorage.setItem("jarvis.subtitles", subtitlesBox.checked ? "1" : "0");
+    caption.hidden = !showCaption() || !caption.textContent;
+  };
+  function showError(text, detail) {
+    support.classList.add("error");
+    support.textContent = detail ? `${text} (${detail})` : text;
+    liveEl.textContent = "";
+  }
+
   // ---------- Conversación con el servidor ----------
   async function ask(text) {
     text = text.trim();
@@ -169,7 +185,10 @@
     if (synth) synth.cancel();
     speakQueue = 0;
     stopRecognition();
-    liveEl.textContent = "";
+    liveEl.textContent = "«" + text + "»"; // lo que has dicho, hasta que Jarvis responde
+    caption.textContent = "";
+    caption.hidden = !showCaption();
+    if (support.classList.contains("error")) { support.textContent = ""; support.classList.remove("error"); }
     addMsg("Tú", text, "user");
     setState("thinking");
 
@@ -223,18 +242,15 @@
             if (state === "thinking") setState("thinking", data.text);
             else statusEl.textContent = data.text;
           } else if (ev === "text") {
+            if (!body.textContent) liveEl.textContent = "";
             body.textContent += data.text;
+            caption.textContent = body.textContent;
             log.scrollTop = log.scrollHeight;
             splitter.push(data.text);
           } else if (ev === "error") {
             body.parentElement.classList.add("error");
             body.textContent = data.text;
-            if (data.detail) {
-              const d = document.createElement("small");
-              d.className = "detail";
-              d.textContent = "Detalle: " + data.detail;
-              body.parentElement.append(d);
-            }
+            showError(data.text, data.detail);
             speak(data.text);
           }
         }
@@ -246,6 +262,7 @@
       body.textContent = err.message && !err.message.startsWith("HTTP") && err.name !== "TypeError"
         ? err.message
         : "No consigo contactar con el servidor.";
+      showError(body.textContent);
     } finally {
       busy = false;
       if (speakQueue <= 0) afterSpeaking();
@@ -276,6 +293,9 @@
     ccSession = "";
     sessionStorage.removeItem("jarvis.cc");
     log.innerHTML = "";
+    liveEl.textContent = "";
+    caption.textContent = "";
+    caption.hidden = true;
     document.body.classList.remove("chatting");
     toggleSettings(false);
     setState("idle");
@@ -294,10 +314,14 @@
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleSettings(false); });
 
-  // Sugerencias de inicio
-  $("suggestions").querySelectorAll("button").forEach((b) => {
-    b.onclick = () => ask(b.textContent);
-  });
+  // Teclado: muestra u oculta la barra para escribir.
+  const keyboardBtn = $("keyboardBtn");
+  keyboardBtn.onclick = () => {
+    const open = form.hidden;
+    form.hidden = !open;
+    keyboardBtn.setAttribute("aria-expanded", String(open));
+    if (open) input.focus();
+  };
 
   // ---------- Reconocimiento de voz ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
