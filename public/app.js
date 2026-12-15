@@ -15,7 +15,13 @@
   const LANG = "es-ES";
   const WAKE_WORDS = ["jarvis", "yarvis", "jarvi", "chárvis", "charvis"];
 
-  let sessionId = localStorage.getItem("jarvis.session") || null;
+  // El historial vive en el navegador (sessionStorage) y se envía en cada petición.
+  let history = [];
+  try { history = JSON.parse(sessionStorage.getItem("jarvis.history") || "[]"); } catch {}
+  const saveHistory = () => {
+    try { sessionStorage.setItem("jarvis.history", JSON.stringify(history)); } catch {}
+  };
+  let password = localStorage.getItem("jarvis.key") || "";
   let state = "idle"; // idle | listening | thinking | speaking
   let busy = false;
 
@@ -149,12 +155,25 @@
     const splitter = makeSentenceSplitter();
 
     try {
-      const res = await fetch("/api/chat", {
+      const post = () => fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, sessionId, localTime: new Date().toString() }),
+        headers: { "Content-Type": "application/json", "x-jarvis-key": password },
+        body: JSON.stringify({ message: text, history, localTime: new Date().toString() }),
       });
-      if (!res.ok || !res.body) throw new Error("HTTP " + res.status);
+      let res = await post();
+      if (res.status === 401) {
+        const p = prompt("Contraseña de acceso a Jarvis:");
+        if (p) {
+          password = p;
+          localStorage.setItem("jarvis.key", p);
+          res = await post();
+        }
+      }
+      if (!res.ok || !res.body) {
+        const e = await res.json().catch(() => ({}));
+        if (res.status === 401) localStorage.removeItem("jarvis.key");
+        throw new Error(e.error || "HTTP " + res.status);
+      }
 
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
@@ -168,9 +187,9 @@
           buf = buf.slice(idx + 2);
           const ev = /^event: (.*)$/m.exec(raw)?.[1];
           const data = JSON.parse(/^data: (.*)$/m.exec(raw)?.[1] || "{}");
-          if (ev === "session") {
-            sessionId = data.sessionId;
-            localStorage.setItem("jarvis.session", sessionId);
+          if (ev === "turn") {
+            history.push(...data.messages);
+            saveHistory();
           } else if (ev === "status") {
             if (state === "thinking") setState("thinking", data.text);
           } else if (ev === "text") {
@@ -188,10 +207,22 @@
     } catch (err) {
       console.error(err);
       body.parentElement.classList.add("error");
-      body.textContent = "No consigo contactar con el servidor.";
+      body.textContent = err.message && !err.message.startsWith("HTTP") && err.name !== "TypeError"
+        ? err.message
+        : "No consigo contactar con el servidor.";
     } finally {
       busy = false;
       if (speakQueue <= 0) afterSpeaking();
+    }
+  }
+
+  // Restaurar la conversación visible tras recargar la página.
+  for (const m of history) {
+    if (m.role === "user" && typeof m.content === "string") {
+      addMsg("TÚ", m.content.replace(/^\[[^\]]*\]\s*/, ""), "user");
+    } else if (m.role === "assistant" && Array.isArray(m.content)) {
+      const t = m.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+      if (t) addMsg("JARVIS", t, "jarvis");
     }
   }
 
@@ -202,15 +233,10 @@
     ask(t);
   };
 
-  $("reset").onclick = async () => {
+  $("reset").onclick = () => {
     if (synth) synth.cancel();
-    await fetch("/api/reset", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId }),
-    });
-    sessionId = null;
-    localStorage.removeItem("jarvis.session");
+    history = [];
+    saveHistory();
     log.innerHTML = "";
     setState("idle");
   };

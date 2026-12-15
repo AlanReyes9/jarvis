@@ -32,6 +32,16 @@ npm start
 
 Abre http://localhost:3000 y permite el acceso al micrófono.
 
+## Desplegar en Vercel
+
+El servidor exporta la app de Express, así que Vercel la detecta sola (`public/` lo sirve la CDN).
+
+1. Importa el repositorio en Vercel (o despliega con `vercel deploy --prod`).
+2. En **Settings → Environment Variables** añade:
+   - `ANTHROPIC_API_KEY`: tu clave de API de Anthropic
+   - `JARVIS_PASSWORD`: una contraseña; la web la pide la primera vez. Sin ella el servidor se niega a responder, para que nadie con el enlace gaste tu saldo.
+3. Vuelve a desplegar para que se apliquen las variables.
+
 ## Cómo usarlo
 
 | Acción | Cómo |
@@ -45,7 +55,8 @@ Abre http://localhost:3000 y permite el acceso al micrófono.
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
-| `PORT` | `3000` | Puerto del servidor |
+| `PORT` | `3000` | Puerto del servidor (solo en local) |
+| `JARVIS_PASSWORD` | — | Contraseña para usar Jarvis. **Obligatoria en Vercel** |
 | `JARVIS_USER_NAME` | `señor` | Cómo te llama Jarvis |
 | `JARVIS_MODEL` | `claude-opus-5-5` | Modelo de Claude |
 | `JARVIS_EFFORT` | `low` | Esfuerzo de razonamiento (`low`, `medium`, `high`…). Más alto = más listo pero más lento |
@@ -53,7 +64,7 @@ Abre http://localhost:3000 y permite el acceso al micrófono.
 ## Estructura
 
 ```
-server.mjs        Servidor Express: llama a Claude con streaming y lo reenvía al navegador (SSE)
+server.js         Servidor Express: llama a Claude con streaming y lo reenvía al navegador (SSE)
 public/index.html Interfaz
 public/style.css  Estilo HUD
 public/app.js     Voz (Web Speech API), palabra de activación, streaming y UI
@@ -61,7 +72,7 @@ public/app.js     Voz (Web Speech API), palabra de activación, streaming y UI
 
 ## Notas
 
-- El historial vive en la memoria del servidor: se pierde al reiniciarlo.
+- El historial se guarda en el navegador (pestaña actual) y se envía en cada mensaje; el servidor no guarda nada.
 - El reconocimiento de voz de Chrome envía el audio a los servidores de Google.
 - Si Claude rechaza una petición, el servidor reintenta automáticamente con otro modelo (fallback del lado del servidor).
 - Costes: cada mensaje consume tokens de tu cuenta de Anthropic; las búsquedas web se cobran aparte.
