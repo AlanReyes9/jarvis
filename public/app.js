@@ -510,7 +510,7 @@
     }
     if (c.backend === "ollama" && c.ollama && (!c.ollama.running || !c.ollama.hasModel)) {
       showError(c.ollama.running
-        ? `Falta el modelo ${c.model}. Ejecute en un terminal: ollama pull ${c.model}`
+        ? `Falta el modelo ${c.model}. Ejecute en un terminal: ${c.pullCommand || "ollama pull " + c.model}`
         : "Ollama no está en marcha. Ábralo o ejecute en un terminal: ollama serve");
     }
     if ((c.backend === "claude-code" || c.backend === "ollama") && c.fullAccessAvailable !== false) {

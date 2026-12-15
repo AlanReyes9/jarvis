@@ -8,7 +8,7 @@
 //  - "claude-code": usa el Claude Code instalado en tu Mac (tu suscripción), sin clave de API.
 //  - "api": usa la API de Anthropic con ANTHROPIC_API_KEY (necesario en Vercel).
 import express from "express";
-import { chatWithOllama, ollamaStatus, mcpReady, OLLAMA_MODEL } from "./ollama.js";
+import { chatWithOllama, ollamaStatus, mcpReady, OLLAMA_MODEL, PULL_COMMAND } from "./ollama.js";
 import Anthropic from "@anthropic-ai/sdk";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,6 +134,7 @@ app.get("/api/config", async (req, res) => {
   const cfg = { needsPassword: Boolean(PASSWORD), backend: BACKEND, fullAccessDefault: FULL_ACCESS_DEFAULT, fullAccessAvailable: !ON_VERCEL, tts: HAS_PIPER ? "piper" : null };
   if (BACKEND === "ollama") {
     cfg.model = OLLAMA_MODEL;
+    cfg.pullCommand = PULL_COMMAND;
     cfg.ollama = await ollamaStatus();
   }
   res.json(cfg);

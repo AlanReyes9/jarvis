@@ -10,7 +10,7 @@ Asistente personal de voz en español, al estilo de Iron Man, que funciona en el
 
 ## Gratis en Linux con Ollama (sin Claude)
 
-Jarvis también puede funcionar **gratis y en local**, sin Claude: el modelo `qwen3:8b` corre en tu propio equipo con [Ollama](https://ollama.com) y la voz natural la genera [Piper](https://github.com/rhasspy/piper), también en tu equipo. Basta con 16 GB de RAM y no hace falta tarjeta gráfica (aunque, solo con el procesador, cada respuesta tarda unos segundos).
+Jarvis también puede funcionar **gratis y en local**, sin Claude: el modelo **Lexi 8B** (una versión sin censura de Llama 3.1) corre en tu propio equipo con [Ollama](https://ollama.com) y la voz natural la genera [Piper](https://github.com/rhasspy/piper), también en tu equipo. Basta con 16 GB de RAM y no hace falta tarjeta gráfica (aunque, solo con el procesador, cada respuesta tarda unos segundos).
 
 Para instalarlo, abre un terminal en el PC con Linux y ejecuta:
 
@@ -18,9 +18,9 @@ Para instalarlo, abre un terminal en el PC con Linux y ejecuta:
 curl -fsSL https://raw.githubusercontent.com/AlanReyes9/jarvis/claude/magical-bohr-5pgj47/linux/install.sh | bash
 ```
 
-El instalador pone Ollama y el modelo (unos 5 GB), Node.js si no lo tienes, la voz Piper, Jarvis en `~/.jarvis/app` y un servicio que lo arranca al iniciar sesión. También ofrece instalar Google Chrome, que hace falta para el micrófono. Al terminar, abre **Jarvis** desde el menú de aplicaciones o el escritorio.
+El instalador pone Ollama y el modelo (unos 5 GB, descargado de Hugging Face), Node.js si no lo tienes, la voz Piper, Jarvis en `~/.jarvis/app` y un servicio que lo arranca al iniciar sesión. También ofrece instalar Google Chrome, que hace falta para el micrófono. Al terminar, abre **Jarvis** desde el menú de aplicaciones o el escritorio.
 
-**Control total, sin Claude.** Jarvis tiene sus propias herramientas: ejecutar comandos, leer y escribir archivos, abrir aplicaciones y webs, buscar en internet (DuckDuckGo o Bing, sin clave) y consultar el tiempo. Las acciones peligrosas, como borrar, mover, sobrescribir, desinstalar o matar procesos, **se bloquean hasta que respondes «sí»**. Nunca usa `sudo`.
+**Control total, sin Claude.** Jarvis tiene sus propias herramientas: ejecutar comandos, leer y escribir archivos, mover cosas a la Papelera, abrir aplicaciones y webs, buscar en internet (DuckDuckGo o Bing, sin clave) y consultar el tiempo. Las acciones peligrosas, como borrar, mover, sobrescribir, desinstalar o matar procesos, **se bloquean hasta que respondes «sí»**. Nunca usa `sudo`.
 
 **Calendario y otras apps (conectores MCP).** Añade servidores MCP en `~/.jarvis/mcp.json`, con el mismo formato que Claude, y reinicia Jarvis con `systemctl --user restart jarvis`:
 
@@ -28,7 +28,7 @@ El instalador pone Ollama y el modelo (unos 5 GB), Node.js si no lo tienes, la v
 { "mcpServers": { "calendario": { "command": "npx", "args": ["-y", "nombre-del-servidor-mcp"], "env": {} } } }
 ```
 
-**Para cambiar de modelo**, descarga otro que admita herramientas (por ejemplo, `ollama pull qwen3:14b` si tienes 32 GB), cambia `JARVIS_OLLAMA_MODEL` en `~/.jarvis/.env` y reinicia el servicio. Los modelos más pequeños gastan menos memoria, pero se equivocan más al usar las herramientas.
+**Para cambiar de modelo**, descarga otro que admita herramientas (por ejemplo, `ollama pull qwen3:8b`, que usa las herramientas con más fiabilidad que Lexi), cambia `JARVIS_OLLAMA_MODEL` en `~/.jarvis/.env` y reinicia el servicio. Los modelos más pequeños gastan menos memoria, pero se equivocan más al usar las herramientas.
 
 Para desinstalarlo:
 
@@ -112,7 +112,7 @@ El servidor exporta la app de Express, así que Vercel la detecta sola (`public/
 | `JARVIS_FULL_ACCESS` | `1` | `0` para que el control total empiece desactivado |
 | `JARVIS_CC_PERMISSION` | `auto` | Modo de permisos de Claude Code en control total (`auto`, `acceptEdits`, `bypassPermissions`…) |
 | `JARVIS_WORKDIR` | tu carpeta de usuario | Carpeta donde trabaja Jarvis en control total |
-| `JARVIS_OLLAMA_MODEL` | `qwen3:8b` | Modelo de Ollama (motor `ollama`); debe admitir herramientas |
+| `JARVIS_OLLAMA_MODEL` | `lexi:8b` | Modelo de Ollama (motor `ollama`); debe admitir herramientas |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Dónde está Ollama |
 | `JARVIS_OLLAMA_THINK` | `0` | `1` para que el modelo razone antes de responder (más listo, más lento) |
 | `JARVIS_MCP_CONFIG` | `~/.jarvis/mcp.json` | Conectores MCP del motor `ollama` |

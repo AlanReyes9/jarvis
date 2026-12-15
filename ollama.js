@@ -1,5 +1,5 @@
 // Motor Ollama: Jarvis gratis y local, con sus propias herramientas (sin Claude).
-// El modelo (por defecto qwen3:8b) corre en tu equipo con Ollama y llama a herramientas
+// El modelo (por defecto Lexi 8B, una versión sin censura de Llama 3.1) corre en tu equipo con Ollama y llama a herramientas
 // que ejecuta este servidor: comandos, archivos, aplicaciones, web, tiempo y,
 // opcionalmente, servidores MCP configurados en ~/.jarvis/mcp.json.
 import { spawn } from "node:child_process";
@@ -8,7 +8,12 @@ import path from "node:path";
 import fs from "node:fs";
 
 export const OLLAMA_URL = (process.env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/+$/, "").replace(/^(?!https?:\/\/)/, "http://");
-export const OLLAMA_MODEL = process.env.JARVIS_OLLAMA_MODEL || "qwen3:8b";
+export const OLLAMA_MODEL = process.env.JARVIS_OLLAMA_MODEL || "lexi:8b";
+// Modelos que no están en la biblioteca de Ollama: se descargan de Hugging Face y se renombran.
+const MODEL_SOURCES = { "lexi:8b": "hf.co/bartowski/Llama-3.1-8B-Lexi-Uncensored-V2-GGUF:Q4_K_M" };
+export const PULL_COMMAND = MODEL_SOURCES[OLLAMA_MODEL]
+  ? `ollama pull ${MODEL_SOURCES[OLLAMA_MODEL]} && ollama cp ${MODEL_SOURCES[OLLAMA_MODEL]} ${OLLAMA_MODEL}`
+  : `ollama pull ${OLLAMA_MODEL}`;
 const THINK = process.env.JARVIS_OLLAMA_THINK === "1"; // pensar mejora tareas difíciles, pero tarda más
 const NUM_CTX = Number(process.env.JARVIS_OLLAMA_CTX) || 8192;
 const MAX_STEPS = 10; // rondas de herramientas por petición
@@ -26,12 +31,13 @@ Tus respuestas se leen en voz alta:
 - No uses Markdown, listas, tablas, emojis ni bloques de código; no leas rutas ni código salvo que te lo pidan.
 - Escribe los números y símbolos de forma que suenen bien al leerlos.
 Cada mensaje del usuario empieza entre corchetes con la fecha y hora local y, si la conoce, su ciudad; úsalas cuando haga falta.
-Para datos actuales (noticias, precios, resultados, el tiempo) usa tus herramientas en lugar de inventar. Si no lo sabes, dilo.`;
+Para datos actuales (noticias, precios, resultados, el tiempo) usa tus herramientas en lugar de inventar. Si los resultados de buscar_web no traen la respuesta, abre con leer_web la página más prometedora (por ejemplo, la de noticias) antes de contestar. Si aun así no lo sabes, dilo.`;
   if (!fullAccess) return base;
   return `${base}
 
 Trabajas en el ordenador Linux de tu usuario (carpeta personal: ${HOME}) y tienes control total mediante herramientas: ejecutar comandos, leer y escribir archivos, abrir aplicaciones y páginas, buscar en la web y los conectores configurados. Úsalas con iniciativa para cumplir lo que pide, comprobando el resultado.
-Para consultar información o hacer cosas inofensivas (ver la memoria o el disco, abrir una aplicación o una web, buscar, leer archivos, subir el volumen) actúa directamente, sin pedir permiso.
+Para consultar información o hacer cosas inofensivas (ver la memoria o el disco, abrir una aplicación o una web, buscar, leer archivos, subir el volumen) actúa directamente, sin pedir permiso: por ejemplo, si te preguntan por la memoria, llama a ejecutar_comando con «free -h».
+Para usar una herramienta, llámala de verdad; nunca escribas la llamada como texto.
 Antes de algo que no se puede deshacer o que afecta a otras personas (borrar o sobrescribir archivos, enviar mensajes o correos, instalar o desinstalar programas, apagar o reiniciar), describe la acción en una frase y pregunta si quiere que la hagas. Hazla solo cuando te diga que sí. Si una herramienta responde «PENDIENTE DE CONFIRMACIÓN», no se ha hecho nada: pregunta y espera.
 No puedes usar sudo: si algo necesita permisos de administrador, dile el comando para que lo ejecute él.`;
 }
@@ -271,6 +277,18 @@ const FULL_TOOLS = {
       return `Guardado en ${p}.`;
     },
   },
+  borrar: {
+    info: fn("borrar", "Mueve un archivo o una carpeta a la Papelera (se puede recuperar). Pide confirmación al usuario antes.", { ruta: str("Ruta del archivo o la carpeta") }),
+    label: "Moviendo a la Papelera…",
+    run: async ({ ruta }, ctx) => {
+      const p = resolvePath(ruta);
+      if (!fs.existsSync(p)) return `No existe ${p}.`;
+      if (p === HOME || p === "/" || HOME.startsWith(p + "/")) return "No ejecutado: no se puede borrar la carpeta personal ni el sistema.";
+      if (!ctx.confirmed) return needsConfirm(`se movería a la Papelera ${p}`);
+      const r = await runShell(`gio trash -- ${JSON.stringify(p)} || trash-put -- ${JSON.stringify(p)}`, { timeout: 30000 });
+      return fs.existsSync(p) ? `No se ha podido mover a la Papelera: ${r}` : `Movido a la Papelera: ${p}.`;
+    },
+  },
   listar_carpeta: {
     info: fn("listar_carpeta", "Lista el contenido de una carpeta.", { ruta: str("Ruta de la carpeta (vacío = carpeta personal)") }, []),
     label: "Buscando archivos…",
@@ -333,6 +351,32 @@ async function loadMcp() {
   return { tools, status };
 }
 export const mcpReady = () => (mcpPromise ||= loadMcp());
+
+// Extrae llamadas a herramientas escritas como JSON en el texto
+// ({"name": "...", "parameters": {...}}), como hacen algunos modelos pequeños.
+function parseTextToolCalls(text, registry) {
+  const raw = text.replace(/<\|python_tag\|>/g, "").replace(/```(?:json)?/g, "").trim();
+  const candidates = [];
+  try {
+    const j = JSON.parse(raw);
+    candidates.push(...(Array.isArray(j) ? j : [j]));
+  } catch {
+    for (const part of raw.split(/;\s*|\n+(?=\{)/)) {
+      try { candidates.push(JSON.parse(part)); } catch {}
+    }
+  }
+  const calls = [];
+  for (const c of candidates) {
+    const f = c?.function && typeof c.function === "object" ? c.function : c;
+    const name = f?.name;
+    if (typeof name !== "string") continue;
+    let args = f.parameters ?? f.arguments ?? {};
+    if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = {}; } }
+    calls.push({ function: { name, arguments: args } });
+  }
+  // Solo si de verdad parecen llamadas (aunque el nombre no exista: se le dirá cuáles hay).
+  return calls.length && calls.length === candidates.length ? calls : [];
+}
 
 // ---------- Conversación ----------
 // Convierte el historial guardado por el navegador (de cualquier motor) a mensajes de texto.
@@ -444,6 +488,16 @@ export async function chatWithOllama({ req, res, userName, stamp, defaultFullAcc
       let thinking = "";
       const calls = [];
       let firstText = true;
+      let holding = null; // null = aún no se sabe; true = retener (posible llamada en texto); false = hablar
+      let pendingOut = "";
+      const emit = (t) => {
+        if (!t) return;
+        // Texto nuevo tras usar herramientas: separarlo del anterior.
+        if (firstText && spoken) t = "\n\n" + t.replace(/^\s+/, "");
+        firstText = false;
+        spoken += t;
+        send("text", { text: t });
+      };
       let buf = "";
       const decoder = new TextDecoder();
       for await (const chunk of r.body) {
@@ -460,17 +514,29 @@ export async function chatWithOllama({ req, res, userName, stamp, defaultFullAcc
           if (m.tool_calls?.length) calls.push(...m.tool_calls);
           if (m.content) {
             content += m.content;
-            let t = filter(m.content);
+            const t = filter(m.content);
             if (t) {
-              // Texto nuevo tras usar herramientas: separarlo del anterior.
-              if (firstText && spoken) t = "\n\n" + t.replace(/^\s+/, "");
-              firstText = false;
-              spoken += t;
-              send("text", { text: t });
+              if (holding === null) {
+                pendingOut += t;
+                const start = pendingOut.trimStart();
+                // ¿Empieza como una llamada a herramienta escrita como texto? Entonces no se lee en voz alta.
+                if (start) holding = /^(\{|\[\s*\{|<\|python_tag\|>|```)/.test(start);
+                if (holding === false) { emit(pendingOut); pendingOut = ""; }
+              } else if (holding) pendingOut += t;
+              else emit(t);
             }
           }
         }
       }
+
+      // Algunos modelos (Llama 3.1 y derivados) escriben la llamada en el texto en lugar de usar tool_calls.
+      if (holding) {
+        const parsed = calls.length ? [] : parseTextToolCalls(pendingOut, registry);
+        if (parsed.length) {
+          calls.push(...parsed);
+          content = "";
+        } else emit(pendingOut);
+      } else if (pendingOut) emit(pendingOut);
 
       messages.push({ role: "assistant", content, ...(thinking ? { thinking } : {}), ...(calls.length ? { tool_calls: calls } : {}) });
       if (!calls.length) break;
@@ -483,7 +549,8 @@ export async function chatWithOllama({ req, res, userName, stamp, defaultFullAcc
         send("status", { text: tool?.label || "Trabajando en ello…" });
         let result;
         try {
-          result = tool ? String(await tool.run(args, ctx)) : `La herramienta ${name} no existe.`;
+          result = tool ? String(await tool.run(args, ctx))
+            : `La herramienta ${name} no existe. Las que tienes son: ${Object.keys(registry).join(", ")}.`;
         } catch (e) {
           result = `Error: ${e.message || e}`;
         }
@@ -504,8 +571,8 @@ export async function chatWithOllama({ req, res, userName, stamp, defaultFullAcc
     const e = String(err?.message || err);
     let text = "El modelo local ha fallado.";
     if (/ECONNREFUSED|fetch failed/i.test(e + (err?.cause?.code || ""))) text = "Ollama no está en marcha. Ábralo o ejecute ollama serve.";
-    else if (err.status === 404 || /not found/i.test(e)) text = `No tengo descargado el modelo ${OLLAMA_MODEL}. Ejecute: ollama pull ${OLLAMA_MODEL}`;
-    else if (/does not support tools/i.test(e)) text = `El modelo ${OLLAMA_MODEL} no admite herramientas. Use qwen3:8b u otro con soporte de herramientas.`;
+    else if (err.status === 404 || /not found/i.test(e)) text = `No tengo descargado el modelo ${OLLAMA_MODEL}. Ejecute: ${PULL_COMMAND}`;
+    else if (/does not support tools/i.test(e)) text = `El modelo ${OLLAMA_MODEL} no admite herramientas. Use lexi:8b, qwen3:8b u otro con soporte de herramientas.`;
     else if (/memory|out of memory/i.test(e)) text = "No hay memoria suficiente para el modelo. Cierre otros programas o use un modelo más pequeño.";
     send("error", { text, detail: e.slice(0, 300) });
   }

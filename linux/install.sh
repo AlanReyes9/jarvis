@@ -3,7 +3,7 @@
 # Uso (en un terminal, como tu usuario normal, no como root):
 #   curl -fsSL https://raw.githubusercontent.com/AlanReyes9/jarvis/claude/magical-bohr-5pgj47/linux/install.sh | bash
 #
-# Instala: Ollama + modelo (qwen3:8b por defecto), Node.js (en ~/.jarvis/node si hace falta),
+# Instala: Ollama + modelo (Lexi 8B por defecto; JARVIS_OLLAMA_MODEL=qwen3:8b para otro), Node.js (en ~/.jarvis/node si hace falta),
 # la voz natural Piper, Jarvis en ~/.jarvis/app, un servicio que lo arranca solo,
 # y un icono «Jarvis» en el menú de aplicaciones que lo abre en una ventana de Google Chrome.
 set -euo pipefail
@@ -12,7 +12,8 @@ REPO="AlanReyes9/jarvis"
 BRANCH="${JARVIS_BRANCH:-claude/magical-bohr-5pgj47}"
 JARVIS_HOME="$HOME/.jarvis"
 APP_DIR="$JARVIS_HOME/app"
-MODEL="${JARVIS_OLLAMA_MODEL:-qwen3:8b}"
+MODEL="${JARVIS_OLLAMA_MODEL:-lexi:8b}"
+LEXI_SOURCE="hf.co/bartowski/Llama-3.1-8B-Lexi-Uncensored-V2-GGUF:Q4_K_M"
 PORT=3456
 
 say()  { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
@@ -55,7 +56,11 @@ if ! curl -s --max-time 3 http://127.0.0.1:11434/api/tags >/dev/null; then
   for _ in $(seq 1 30); do curl -s --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null && break; sleep 1; done
 fi
 say "Descargando el modelo $MODEL (unos 5 GB la primera vez)…"
-ollama pull "$MODEL"
+if [ "$MODEL" = "lexi:8b" ]; then
+  ollama pull "$LEXI_SOURCE" && ollama cp "$LEXI_SOURCE" lexi:8b
+else
+  ollama pull "$MODEL"
+fi
 
 # --- Node.js ≥ 18 ---
 NODE_BIN=""
@@ -105,6 +110,8 @@ if [ ! -f "$JARVIS_HOME/.env" ]; then
     echo "JARVIS_USER_NAME=\"$NAME\""
   } > "$JARVIS_HOME/.env"
 fi
+# Si ya había configuración, usar el modelo que se acaba de instalar.
+sed -i "s|^JARVIS_OLLAMA_MODEL=.*|JARVIS_OLLAMA_MODEL=$MODEL|" "$JARVIS_HOME/.env"
 [ -f "$JARVIS_HOME/mcp.json" ] || echo '{ "mcpServers": {} }' > "$JARVIS_HOME/mcp.json"
 
 # --- Servicio (arranca solo al iniciar sesión) ---
