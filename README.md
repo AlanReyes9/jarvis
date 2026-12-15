@@ -11,7 +11,7 @@ Asistente personal de voz en español, al estilo de Iron Man, que funciona en el
 ## Requisitos
 
 - Node.js 18 o superior
-- Credenciales de la API de Anthropic
+- Claude Code con sesión iniciada (en local) o credenciales de la API de Anthropic (en Vercel)
 - **Chrome o Edge** para la voz (Firefox y Safari no tienen reconocimiento de voz completo; el texto funciona igual)
 
 ## Instalar en Mac (lo más fácil)
