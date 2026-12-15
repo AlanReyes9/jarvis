@@ -18,6 +18,7 @@
   "homepage": "https://github.com/AlanReyes9/jarvis#readme",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^5.3.0"
   },
   "type": "module",

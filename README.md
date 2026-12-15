@@ -8,6 +8,34 @@ Asistente personal de voz en español, al estilo de Iron Man, que funciona en el
 - Recuerda la conversación hasta que pulsas «Nueva conversación».
 - También puedes escribirle.
 
+## Gratis en Linux con Ollama (sin Claude)
+
+Jarvis también puede funcionar **gratis y en local**, sin Claude: el modelo `qwen3:8b` corre en tu propio equipo con [Ollama](https://ollama.com) y la voz natural la genera [Piper](https://github.com/rhasspy/piper), también en tu equipo. Basta con 16 GB de RAM y no hace falta tarjeta gráfica (aunque, solo con el procesador, cada respuesta tarda unos segundos).
+
+Para instalarlo, abre un terminal en el PC con Linux y ejecuta:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AlanReyes9/jarvis/claude/magical-bohr-5pgj47/linux/install.sh | bash
+```
+
+El instalador pone Ollama y el modelo (unos 5 GB), Node.js si no lo tienes, la voz Piper, Jarvis en `~/.jarvis/app` y un servicio que lo arranca al iniciar sesión. También ofrece instalar Google Chrome, que hace falta para el micrófono. Al terminar, abre **Jarvis** desde el menú de aplicaciones o el escritorio.
+
+**Control total, sin Claude.** Jarvis tiene sus propias herramientas: ejecutar comandos, leer y escribir archivos, abrir aplicaciones y webs, buscar en internet (DuckDuckGo o Bing, sin clave) y consultar el tiempo. Las acciones peligrosas, como borrar, mover, sobrescribir, desinstalar o matar procesos, **se bloquean hasta que respondes «sí»**. Nunca usa `sudo`.
+
+**Calendario y otras apps (conectores MCP).** Añade servidores MCP en `~/.jarvis/mcp.json`, con el mismo formato que Claude, y reinicia Jarvis con `systemctl --user restart jarvis`:
+
+```json
+{ "mcpServers": { "calendario": { "command": "npx", "args": ["-y", "nombre-del-servidor-mcp"], "env": {} } } }
+```
+
+**Si va lento**, usa un modelo más pequeño: ejecuta `ollama pull qwen3:4b`, cambia `JARVIS_OLLAMA_MODEL=qwen3:4b` en `~/.jarvis/.env` y reinicia el servicio.
+
+Para desinstalarlo:
+
+```bash
+systemctl --user disable --now jarvis; rm -rf ~/.jarvis ~/.local/bin/jarvis ~/.local/share/applications/jarvis.desktop ~/.config/systemd/user/jarvis.service
+```
+
 ## Requisitos
 
 - Node.js 18 o superior
@@ -78,18 +106,26 @@ El servidor exporta la app de Express, así que Vercel la detecta sola (`public/
 | `PORT` | `3000` | Puerto del servidor (solo en local) |
 | `JARVIS_PASSWORD` | — | Contraseña para usar Jarvis. **Obligatoria en Vercel** |
 | `JARVIS_USER_NAME` | `señor` | Cómo te llama Jarvis |
-| `JARVIS_BACKEND` | `claude-code` si está instalado (en local); `api` en Vercel | Motor: Claude Code o la API de Anthropic |
+| `JARVIS_BACKEND` | `claude-code` si está instalado (en local); `api` en Vercel | Motor: `ollama` (gratis, local), `claude-code` o `api` |
 | `JARVIS_MODEL` | `claude-opus-5-5` | Modelo de Claude (motor `api`) |
 | `JARVIS_CC_MODEL` | el de Claude Code | Modelo de Claude (motor `claude-code`) |
 | `JARVIS_FULL_ACCESS` | `1` | `0` para que el control total empiece desactivado |
 | `JARVIS_CC_PERMISSION` | `auto` | Modo de permisos de Claude Code en control total (`auto`, `acceptEdits`, `bypassPermissions`…) |
 | `JARVIS_WORKDIR` | tu carpeta de usuario | Carpeta donde trabaja Jarvis en control total |
+| `JARVIS_OLLAMA_MODEL` | `qwen3:8b` | Modelo de Ollama (motor `ollama`); debe admitir herramientas |
+| `OLLAMA_HOST` | `http://127.0.0.1:11434` | Dónde está Ollama |
+| `JARVIS_OLLAMA_THINK` | `0` | `1` para que el modelo razone antes de responder (más listo, más lento) |
+| `JARVIS_MCP_CONFIG` | `~/.jarvis/mcp.json` | Conectores MCP del motor `ollama` |
+| `JARVIS_SEARXNG_URL` | — | Tu instancia de SearXNG para las búsquedas (opcional) |
+| `JARVIS_PIPER_VOICE` | la primera `.onnx` de `~/.jarvis/piper` | Voz de Piper |
 | `JARVIS_EFFORT` | `low` | Esfuerzo de razonamiento (`low`, `medium`, `high`…). Más alto = más listo pero más lento |
 
 ## Estructura
 
 ```
-server.js         Servidor Express: llama a Claude con streaming y lo reenvía al navegador (SSE)
+server.js         Servidor Express: llama al motor con streaming y lo reenvía al navegador (SSE); voz Piper
+ollama.js         Motor gratuito: Ollama + herramientas propias + conectores MCP
+linux/            Instalador y lanzador para Linux
 public/index.html Interfaz
 public/style.css  Estilo HUD
 public/app.js     Voz (Web Speech API), palabra de activación, streaming y UI

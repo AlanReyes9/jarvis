@@ -63,13 +63,32 @@
   const synth = window.speechSynthesis;
   let voices = [];
   let speakQueue = 0;
+  let piperOn = false; // el servidor tiene Piper: voz natural generada en el propio equipo
+  let speechGen = 0; // cambia al interrumpir: descarta el audio pendiente
+  let playChain = Promise.resolve();
+  let currentAudio = null;
+  const usePiper = () => piperOn && voiceSel.value === "piper";
+
+  function stopSpeech() {
+    speechGen++;
+    speakQueue = 0;
+    if (synth) synth.cancel();
+    if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+    playChain = Promise.resolve();
+  }
 
   function loadVoices() {
     if (!synth) return;
     voices = synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith("es"));
     const saved = localStorage.getItem("jarvis.voice");
     voiceSel.innerHTML = "";
-    voiceSel.hidden = voices.length === 0;
+    voiceSel.hidden = voices.length === 0 && !piperOn;
+    if (piperOn) {
+      const o = document.createElement("option");
+      o.value = "piper";
+      o.textContent = "Piper — voz natural (local)";
+      voiceSel.append(o);
+    }
     voices.forEach((v, i) => {
       const o = document.createElement("option");
       o.value = i;
@@ -77,7 +96,9 @@
       if (v.name === saved) o.selected = true;
       voiceSel.append(o);
     });
-    if (!saved || !voices.some((v) => v.name === saved)) {
+    if (piperOn && (!saved || saved === "piper" || !voices.some((v) => v.name === saved))) {
+      voiceSel.value = "piper";
+    } else if (!saved || !voices.some((v) => v.name === saved)) {
       // Elegir la voz más natural disponible.
       let best = 0;
       voices.forEach((v, i) => { if (voiceScore(v) > voiceScore(voices[best])) best = i; });
@@ -105,6 +126,7 @@
     synth.onvoiceschanged = loadVoices;
   }
   voiceSel.onchange = () => {
+    if (voiceSel.value === "piper") return localStorage.setItem("jarvis.voice", "piper");
     const v = voices[voiceSel.value];
     if (v) localStorage.setItem("jarvis.voice", v.name);
   };
@@ -114,13 +136,48 @@
   speakOn.onchange = () => {
     muteBox.checked = !speakOn.checked;
     localStorage.setItem("jarvis.mute", muteBox.checked ? "1" : "0");
-    if (muteBox.checked && synth) synth.cancel();
+    if (muteBox.checked) stopSpeech();
     caption.hidden = !showCaption() || !caption.textContent;
   };
 
+  function speakPiper(text) {
+    const gen = speechGen;
+    speakQueue++;
+    setState("speaking");
+    stopRecognition();
+    // Se pide el audio ya (en paralelo) y se reproduce en orden.
+    const audio = fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-jarvis-key": password },
+      body: JSON.stringify({ text }),
+    }).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    const finish = () => {
+      if (gen !== speechGen) return;
+      speakQueue--;
+      if (speakQueue <= 0 && !busy) afterSpeaking();
+    };
+    playChain = playChain.then(async () => {
+      const blob = await audio;
+      if (gen !== speechGen) return;
+      if (!blob) return finish();
+      const url = URL.createObjectURL(blob);
+      await new Promise((resolve) => {
+        const a = new Audio(url);
+        currentAudio = a;
+        a.onended = a.onerror = () => resolve();
+        a.play().catch(() => resolve());
+      });
+      URL.revokeObjectURL(url);
+      currentAudio = null;
+      finish();
+    });
+  }
+
   function speak(text) {
     text = text.replace(/[*_#`>]/g, "").trim();
-    if (!text || !synth || muteBox.checked) return;
+    if (!text || muteBox.checked) return;
+    if (usePiper()) return speakPiper(text);
+    if (!synth) return;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = LANG;
     const v = voices[voiceSel.value];
@@ -182,8 +239,7 @@
     text = text.trim();
     if (!text || busy) return;
     busy = true;
-    if (synth) synth.cancel();
-    speakQueue = 0;
+    stopSpeech();
     stopRecognition();
     liveEl.textContent = "«" + text + "»"; // lo que has dicho, hasta que Jarvis responde
     caption.textContent = "";
@@ -287,7 +343,7 @@
   };
 
   $("reset").onclick = () => {
-    if (synth) synth.cancel();
+    stopSpeech();
     history = [];
     saveHistory();
     ccSession = "";
@@ -417,8 +473,8 @@
   }
 
   reactor.onclick = () => {
-    if (state === "speaking" && synth) {
-      synth.cancel();
+    if (state === "speaking") {
+      stopSpeech();
       afterSpeaking();
       return;
     }
@@ -441,15 +497,23 @@
   if (wakeBox.checked) startRecognition();
 
   $("testVoice").onclick = () => {
-    if (synth) synth.cancel();
-    speakQueue = 0;
+    stopSpeech();
     speak("Buenas, señor. Todos los sistemas están operativos.");
   };
 
   // Qué motor usa el servidor (Claude Code o API).
   fetch("/api/config").then((r) => r.json()).then((c) => {
-    $("engine").textContent = c.backend === "claude-code" ? "Claude Code" : "API de Anthropic";
-    if (c.backend === "claude-code") {
+    $("engine").textContent = c.backend === "ollama" ? `Ollama · ${c.model}` : c.backend === "claude-code" ? "Claude Code" : "API de Anthropic";
+    if (c.tts === "piper") {
+      piperOn = true;
+      loadVoices();
+    }
+    if (c.backend === "ollama" && c.ollama && (!c.ollama.running || !c.ollama.hasModel)) {
+      showError(c.ollama.running
+        ? `Falta el modelo ${c.model}. Ejecute en un terminal: ollama pull ${c.model}`
+        : "Ollama no está en marcha. Ábralo o ejecute en un terminal: ollama serve");
+    }
+    if ((c.backend === "claude-code" || c.backend === "ollama") && c.fullAccessAvailable !== false) {
       $("fullAccessRow").hidden = false;
       const saved = localStorage.getItem("jarvis.full");
       fullAccessBox.checked = saved === null ? c.fullAccessDefault !== false : saved === "1";

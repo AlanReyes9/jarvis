@@ -3,10 +3,12 @@
 // Sin estado: el navegador guarda el historial y lo envía en cada petición,
 // así funciona igual en local que en funciones de Vercel.
 //
-// Dos motores:
+// Tres motores:
+//  - "ollama": modelo local y gratuito con Ollama, con control total del equipo (ollama.js).
 //  - "claude-code": usa el Claude Code instalado en tu Mac (tu suscripción), sin clave de API.
 //  - "api": usa la API de Anthropic con ANTHROPIC_API_KEY (necesario en Vercel).
 import express from "express";
+import { chatWithOllama, ollamaStatus, mcpReady, OLLAMA_MODEL } from "./ollama.js";
 import Anthropic from "@anthropic-ai/sdk";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,6 +55,13 @@ const CLAUDE_BIN = ON_VERCEL ? null : findClaude();
 // Por defecto: Claude Code si está instalado (y no estamos en Vercel); si no, la API.
 const BACKEND = process.env.JARVIS_BACKEND || (CLAUDE_BIN ? "claude-code" : "api");
 const HAS_API_CREDENTIALS = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+
+// Voz natural local y gratuita con Piper (opcional): ~/.jarvis/piper/piper + una voz .onnx.
+const PIPER_DIR = path.join(os.homedir(), ".jarvis", "piper");
+const PIPER_BIN = process.env.JARVIS_PIPER_BIN || path.join(PIPER_DIR, "piper");
+const PIPER_VOICE = process.env.JARVIS_PIPER_VOICE ||
+  (() => { try { return path.join(PIPER_DIR, fs.readdirSync(PIPER_DIR).find((f) => f.endsWith(".onnx"))); } catch { return ""; } })();
+const HAS_PIPER = !ON_VERCEL && fs.existsSync(PIPER_BIN) && Boolean(PIPER_VOICE) && fs.existsSync(PIPER_VOICE);
 
 const client = BACKEND === "api" ? new Anthropic() : null; // ANTHROPIC_API_KEY o `ant auth login`
 
@@ -121,8 +130,44 @@ if (!ON_VERCEL) {
 app.use(express.json({ limit: "4mb" }));
 app.use(express.static(path.join(here, "public"))); // en Vercel, public/ lo sirve la CDN
 
-app.get("/api/config", (req, res) => {
-  res.json({ needsPassword: Boolean(PASSWORD), backend: BACKEND, fullAccessDefault: FULL_ACCESS_DEFAULT });
+app.get("/api/config", async (req, res) => {
+  const cfg = { needsPassword: Boolean(PASSWORD), backend: BACKEND, fullAccessDefault: FULL_ACCESS_DEFAULT, fullAccessAvailable: !ON_VERCEL, tts: HAS_PIPER ? "piper" : null };
+  if (BACKEND === "ollama") {
+    cfg.model = OLLAMA_MODEL;
+    cfg.ollama = await ollamaStatus();
+  }
+  res.json(cfg);
+});
+
+// Convierte una frase en audio con Piper (voz natural, en el propio equipo).
+let ttsBusy = Promise.resolve();
+app.post("/api/tts", (req, res) => {
+  const text = typeof req.body?.text === "string" ? req.body.text.replace(/\s+/g, " ").trim().slice(0, 1000) : "";
+  if (!HAS_PIPER) return res.status(404).json({ error: "Piper no está instalado" });
+  if (!passwordOk(req.get("x-jarvis-key"))) return res.status(401).json({ error: "Contraseña incorrecta" });
+  if (!text) return res.status(400).json({ error: "Texto vacío" });
+  const out = path.join(os.tmpdir(), `jarvis-tts-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+  // Una frase cada vez, en orden: así no se pelean por la CPU con el modelo.
+  ttsBusy = ttsBusy.then(() => new Promise((done) => {
+    const child = spawn(PIPER_BIN, ["--model", PIPER_VOICE, "--output_file", out, "--length_scale", process.env.JARVIS_PIPER_SPEED || "0.95"], {
+      cwd: path.dirname(PIPER_BIN),
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+    let err = "";
+    child.stderr.on("data", (d) => { err += d; });
+    child.on("error", (e) => { err += e.message; });
+    child.on("close", (code) => {
+      if (code === 0 && fs.existsSync(out)) {
+        res.type("audio/wav");
+        res.sendFile(out, () => fs.rm(out, { force: true }, () => {}));
+      } else {
+        fs.rm(out, { force: true }, () => {});
+        if (!res.headersSent) res.status(500).json({ error: "Piper ha fallado", detail: err.slice(-300) });
+      }
+      done();
+    });
+    child.stdin.end(text);
+  }));
 });
 
 app.post("/api/chat", async (req, res) => {
@@ -137,6 +182,9 @@ app.post("/api/chat", async (req, res) => {
     return res.status(400).json({ error: "Mensaje no válido" });
   }
   if (BACKEND === "claude-code") return chatWithClaudeCode(req, res);
+  if (BACKEND === "ollama") {
+    return chatWithOllama({ req, res, userName: USER_NAME, stamp: contextStamp(req.body), defaultFullAccess: FULL_ACCESS_DEFAULT, allowFullAccess: !ON_VERCEL });
+  }
   if (!ON_VERCEL && !HAS_API_CREDENTIALS) {
     return res.status(503).json({
       error: "No encuentro Claude Code en este equipo ni una clave de API. Instale Claude Code e inicie sesión (ejecute claude en Terminal).",
@@ -380,9 +428,10 @@ if (!ON_VERCEL) {
   // Solo en este Mac: nadie más de la red puede conectarse.
   app.listen(PORT, process.env.JARVIS_HOST || "127.0.0.1", () =>
     console.log(
-      `J.A.R.V.I.S. en línea → http://localhost:${PORT}  (motor: ${BACKEND}${CLAUDE_BIN ? ", " + CLAUDE_BIN : ""})`,
+      `J.A.R.V.I.S. en línea → http://localhost:${PORT}  (motor: ${BACKEND}${BACKEND === "ollama" ? ", " + OLLAMA_MODEL : CLAUDE_BIN ? ", " + CLAUDE_BIN : ""}${HAS_PIPER ? ", voz Piper" : ""})`,
     ),
   );
+  if (BACKEND === "ollama") mcpReady(); // arrancar los conectores MCP desde el principio
 }
 
 export default app;
