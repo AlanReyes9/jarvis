@@ -14,25 +14,23 @@ Asistente personal de voz en español, al estilo de Iron Man, que funciona en el
 - Claude Code con sesión iniciada (en local) o credenciales de la API de Anthropic (en Vercel)
 - **Chrome o Edge** para la voz (Firefox y Safari no tienen reconocimiento de voz completo; el texto funciona igual)
 
-## Instalar en Mac (lo más fácil)
+## Instalar en Mac como app (Intel o Apple Silicon)
 
 En tu Mac, Jarvis usa **Claude Code** con tu suscripción de Claude: no necesitas clave de API.
 
-1. Instala Node.js (versión LTS) desde https://nodejs.org.
-2. Instala Claude Code e inicia sesión (solo la primera vez). En Terminal:
+1. Instala **Node.js** (versión LTS) desde https://nodejs.org y **Google Chrome** (lo usa para el micrófono).
+2. Abre **Terminal** y pega:
    ```bash
-   npm install -g @anthropic-ai/claude-code
+   curl -fsSL https://raw.githubusercontent.com/AlanReyes9/jarvis/claude/magical-bohr-5pgj47/mac/install.sh | bash
    ```
-   ```bash
-   claude
-   ```
-   Inicia sesión con tu cuenta de Claude y luego sal con `/exit`.
-3. Descarga este repositorio (botón **Code → Download ZIP** en GitHub) y descomprímelo, por ejemplo en tu carpeta de usuario.
-4. Haz doble clic en **Jarvis.command**. La primera vez macOS puede bloquearlo: clic derecho → **Abrir** → **Abrir**.
+3. Si te avisa de que Claude Code no tiene la sesión iniciada, escribe `claude` en Terminal, inicia sesión y sal con `/exit`.
 
-Se abre el navegador con Jarvis. Para apagarlo, cierra la ventana de Terminal. Usa Chrome para la voz.
+Se crea **Jarvis.app** en Aplicaciones (con su icono). Ábrela desde Launchpad: arranca Jarvis en su propia ventana y, al cerrarla, se apaga. Para actualizar, repite el paso 2.
 
-Con Claude Code, Jarvis solo puede buscar y leer páginas web: no tiene acceso a tus archivos ni ejecuta comandos en tu Mac. Las conversaciones se guardan en `~/.jarvis/workspace` y cuentan para el límite de uso de tu plan de Claude.
+- Todo se guarda en `~/.jarvis` (configuración en `~/.jarvis/.env`, registro en `~/.jarvis/jarvis.log`).
+- Con Claude Code, Jarvis solo puede buscar y leer páginas web: no toca tus archivos ni ejecuta comandos.
+- Voz más natural: en **Ajustes del Sistema → Accesibilidad → Contenido leído → Voz del sistema → Gestionar voces**, descarga una voz española «Mejorada» o «Premium» (por ejemplo Jorge o Mónica) y elígela en Jarvis con «Probar voz».
+- Desinstalar: `rm -rf ~/.jarvis /Applications/Jarvis.app`
 
 ## Puesta en marcha (manual)
 

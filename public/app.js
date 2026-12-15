@@ -75,12 +75,28 @@
       if (v.name === saved) o.selected = true;
       voiceSel.append(o);
     });
-    if (!saved) {
-      // Preferir una voz masculina/española si existe.
-      const pref = voices.findIndex((v) => /jorge|pablo|alvaro|álvaro|diego|male|hombre/i.test(v.name) && v.lang === "es-ES");
-      const es = voices.findIndex((v) => v.lang === "es-ES");
-      voiceSel.value = String(pref >= 0 ? pref : es >= 0 ? es : 0);
+    if (!saved || !voices.some((v) => v.name === saved)) {
+      // Elegir la voz más natural disponible.
+      let best = 0;
+      voices.forEach((v, i) => { if (voiceScore(v) > voiceScore(voices[best])) best = i; });
+      voiceSel.value = String(best);
     }
+  }
+
+  // Puntuación de naturalidad: voces premium/mejoradas de macOS y voces neuronales primero.
+  function voiceScore(v) {
+    if (!v) return -1;
+    const n = v.name.toLowerCase();
+    let s = 0;
+    if (/premium/.test(n)) s += 50;
+    if (/mejorada|enhanced|neural|natural/.test(n)) s += 40;
+    if (/google/.test(n)) s += 30;
+    if (/siri/.test(n)) s += 30;
+    if (/jorge|diego|pablo|álvaro|alvaro|juan|carlos/.test(n)) s += 5; // voz masculina, al estilo Jarvis
+    if (v.lang === "es-ES") s += 3;
+    if (v.localService === false) s += 2; // voces en red (suelen sonar mejor)
+    if (/grandpa|grandma|bubbles|bells|boing|bad news|good news|organ|zarvox|whisper|wobble|cellos|jester|superstar|trinoids|albert|fred|junior|ralph|kathy|rocko|shelley|eddy|flo|reed|sandy/.test(n)) s -= 100;
+    return s;
   }
   if (synth) {
     loadVoices();
@@ -103,8 +119,8 @@
     u.lang = LANG;
     const v = voices[voiceSel.value];
     if (v) u.voice = v;
-    u.rate = 1.05;
-    u.pitch = 0.9;
+    u.rate = 1;
+    u.pitch = 1;
     speakQueue++;
     setState("speaking");
     stopRecognition();
@@ -204,6 +220,12 @@
           } else if (ev === "error") {
             body.parentElement.classList.add("error");
             body.textContent = data.text;
+            if (data.detail) {
+              const d = document.createElement("small");
+              d.className = "detail";
+              d.textContent = "Detalle: " + data.detail;
+              body.parentElement.append(d);
+            }
             speak(data.text);
           }
         }
@@ -255,9 +277,20 @@
   let mode = "push"; // push | wake
   let awaitingCommand = false;
 
+  const isSafari = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
   if (!SR) {
-    support.textContent = "Tu navegador no admite reconocimiento de voz. Usa Chrome o Edge para hablar con Jarvis; el texto funciona igual.";
+    support.textContent = "Este navegador no admite reconocimiento de voz. Abre Jarvis con la app Jarvis o con Google Chrome; el texto funciona igual.";
+  } else if (isSafari) {
+    support.textContent = "En Safari el micrófono falla a menudo. Usa la app Jarvis o Google Chrome para hablar con él.";
   }
+
+  const MIC_ERRORS = {
+    "not-allowed": "Permiso de micrófono denegado. Permítelo en el navegador y en Ajustes del Sistema → Privacidad y seguridad → Micrófono.",
+    "service-not-allowed": "El reconocimiento de voz no está permitido en este navegador. Usa la app Jarvis o Google Chrome.",
+    "audio-capture": "No detecto ningún micrófono. Revisa Ajustes del Sistema → Sonido → Entrada.",
+    network: "El reconocimiento de voz necesita internet y no consigue conectarse.",
+    "language-not-supported": "El reconocimiento de voz no admite español en este navegador. Usa Google Chrome.",
+  };
 
   function stripWake(t) {
     const lower = t.toLowerCase();
@@ -302,10 +335,9 @@
       liveEl.textContent = interim;
     };
     rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        support.textContent = "Permiso de micrófono denegado. Actívalo en el navegador para usar la voz.";
-        wakeBox.checked = false;
-      }
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      support.textContent = MIC_ERRORS[e.error] || "Error del micrófono: " + e.error;
+      if (e.error !== "network") wakeBox.checked = false;
     };
     rec.onend = () => {
       recActive = false;
@@ -354,6 +386,17 @@
     else setState("idle");
   };
   if (wakeBox.checked) startRecognition();
+
+  $("testVoice").onclick = () => {
+    if (synth) synth.cancel();
+    speakQueue = 0;
+    speak("Buenas, señor. Todos los sistemas están operativos.");
+  };
+
+  // Qué motor usa el servidor (Claude Code o API).
+  fetch("/api/config").then((r) => r.json()).then((c) => {
+    $("engine").textContent = c.backend === "claude-code" ? "Motor: Claude Code" : "Motor: API de Anthropic";
+  }).catch(() => {});
 
   // Barra espaciadora = pulsar para hablar (si no estás escribiendo).
   document.addEventListener("keydown", (e) => {
