@@ -21,6 +21,7 @@
   const saveHistory = () => {
     try { sessionStorage.setItem("jarvis.history", JSON.stringify(history)); } catch {}
   };
+  let ccSession = sessionStorage.getItem("jarvis.cc") || ""; // sesión de Claude Code
   let password = localStorage.getItem("jarvis.key") || "";
   let state = "idle"; // idle | listening | thinking | speaking
   let busy = false;
@@ -158,7 +159,7 @@
       const post = () => fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-jarvis-key": password },
-        body: JSON.stringify({ message: text, history, localTime: new Date().toString() }),
+        body: JSON.stringify({ message: text, history, ccSession, localTime: new Date().toString() }),
       });
       let res = await post();
       if (res.status === 401) {
@@ -190,6 +191,10 @@
           if (ev === "turn") {
             history.push(...data.messages);
             saveHistory();
+            if (data.ccSession) {
+              ccSession = data.ccSession;
+              sessionStorage.setItem("jarvis.cc", ccSession);
+            }
           } else if (ev === "status") {
             if (state === "thinking") setState("thinking", data.text);
           } else if (ev === "text") {
@@ -237,6 +242,8 @@
     if (synth) synth.cancel();
     history = [];
     saveHistory();
+    ccSession = "";
+    sessionStorage.removeItem("jarvis.cc");
     log.innerHTML = "";
     setState("idle");
   };

@@ -16,12 +16,23 @@ Asistente personal de voz en español, al estilo de Iron Man, que funciona en el
 
 ## Instalar en Mac (lo más fácil)
 
+En tu Mac, Jarvis usa **Claude Code** con tu suscripción de Claude: no necesitas clave de API.
+
 1. Instala Node.js (versión LTS) desde https://nodejs.org.
-2. Descarga este repositorio (botón **Code → Download ZIP** en GitHub) y descomprímelo, por ejemplo en tu carpeta de usuario.
-3. Haz doble clic en **Jarvis.command**. La primera vez macOS puede bloquearlo: clic derecho → **Abrir** → **Abrir**.
-4. Pega tu clave de API de Anthropic cuando te la pida (se guarda en `.env`, solo en tu Mac).
+2. Instala Claude Code e inicia sesión (solo la primera vez). En Terminal:
+   ```bash
+   npm install -g @anthropic-ai/claude-code
+   ```
+   ```bash
+   claude
+   ```
+   Inicia sesión con tu cuenta de Claude y luego sal con `/exit`.
+3. Descarga este repositorio (botón **Code → Download ZIP** en GitHub) y descomprímelo, por ejemplo en tu carpeta de usuario.
+4. Haz doble clic en **Jarvis.command**. La primera vez macOS puede bloquearlo: clic derecho → **Abrir** → **Abrir**.
 
 Se abre el navegador con Jarvis. Para apagarlo, cierra la ventana de Terminal. Usa Chrome para la voz.
+
+Con Claude Code, Jarvis solo puede buscar y leer páginas web: no tiene acceso a tus archivos ni ejecuta comandos en tu Mac. Las conversaciones se guardan en `~/.jarvis/workspace` y cuentan para el límite de uso de tu plan de Claude.
 
 ## Puesta en marcha (manual)
 
@@ -29,7 +40,7 @@ Se abre el navegador con Jarvis. Para apagarlo, cierra la ventana de Terminal. U
 npm install
 ```
 
-Credenciales: inicia sesión con `ant auth login` (cuenta de Claude Console) **o** exporta una clave de API de https://platform.claude.com:
+Si tienes Claude Code instalado y con sesión iniciada, no necesitas nada más. Si no, para usar la API: inicia sesión con `ant auth login` (cuenta de Claude Console) **o** exporta una clave de API de https://platform.claude.com:
 
 ```bash
 export ANTHROPIC_API_KEY="sk-ant-..."
@@ -67,7 +78,9 @@ El servidor exporta la app de Express, así que Vercel la detecta sola (`public/
 | `PORT` | `3000` | Puerto del servidor (solo en local) |
 | `JARVIS_PASSWORD` | — | Contraseña para usar Jarvis. **Obligatoria en Vercel** |
 | `JARVIS_USER_NAME` | `señor` | Cómo te llama Jarvis |
-| `JARVIS_MODEL` | `claude-opus-5-5` | Modelo de Claude |
+| `JARVIS_BACKEND` | `claude-code` si está instalado (en local); `api` en Vercel | Motor: Claude Code o la API de Anthropic |
+| `JARVIS_MODEL` | `claude-opus-5-5` | Modelo de Claude (motor `api`) |
+| `JARVIS_CC_MODEL` | el de Claude Code | Modelo de Claude (motor `claude-code`) |
 | `JARVIS_EFFORT` | `low` | Esfuerzo de razonamiento (`low`, `medium`, `high`…). Más alto = más listo pero más lento |
 
 ## Estructura

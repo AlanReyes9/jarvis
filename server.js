@@ -2,11 +2,18 @@
 // Sirve la interfaz web y conecta con Claude (streaming por Server-Sent Events).
 // Sin estado: el navegador guarda el historial y lo envía en cada petición,
 // así funciona igual en local que en funciones de Vercel.
+//
+// Dos motores:
+//  - "claude-code": usa el Claude Code instalado en tu Mac (tu suscripción), sin clave de API.
+//  - "api": usa la API de Anthropic con ANTHROPIC_API_KEY (necesario en Vercel).
 import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { timingSafeEqual } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
+import os from "node:os";
+import fs from "node:fs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -16,8 +23,20 @@ const USER_NAME = process.env.JARVIS_USER_NAME || "señor";
 const PASSWORD = process.env.JARVIS_PASSWORD || "";
 const ON_VERCEL = Boolean(process.env.VERCEL);
 const MAX_HISTORY = 60; // mensajes que se reenvían a Claude como máximo
+const CLAUDE_BIN = process.env.JARVIS_CLAUDE_BIN || "claude";
 
-const client = new Anthropic(); // ANTHROPIC_API_KEY o `ant auth login`
+function claudeCodeInstalled() {
+  try {
+    return spawnSync(CLAUDE_BIN, ["--version"], { stdio: "ignore", timeout: 15000 }).status === 0;
+  } catch {
+    return false;
+  }
+}
+// Por defecto: Claude Code si está instalado (y no estamos en Vercel); si no, la API.
+const BACKEND =
+  process.env.JARVIS_BACKEND || (!ON_VERCEL && claudeCodeInstalled() ? "claude-code" : "api");
+
+const client = BACKEND === "api" ? new Anthropic() : null; // ANTHROPIC_API_KEY o `ant auth login`
 
 const SYSTEM_PROMPT = `Eres J.A.R.V.I.S., el asistente personal de inteligencia artificial de tu usuario.
 Te diriges a él como "${USER_NAME}". Hablas siempre en español.
@@ -65,6 +84,8 @@ app.post("/api/chat", async (req, res) => {
   if (typeof message !== "string" || !message.trim() || message.length > 4000) {
     return res.status(400).json({ error: "Mensaje no válido" });
   }
+  if (BACKEND === "claude-code") return chatWithClaudeCode(req, res);
+
   const valid = Array.isArray(incoming)
     ? incoming.filter((m) => m && (m.role === "user" || m.role === "assistant") && m.content)
     : [];
@@ -133,8 +154,120 @@ app.post("/api/chat", async (req, res) => {
   res.end();
 });
 
+// ---------- Motor Claude Code ----------
+// Ejecuta `claude -p` en modo streaming. La conversación continúa con --resume <sesión>.
+// Solo puede buscar y leer en la web: sin acceso a archivos ni comandos de tu Mac.
+const WORKSPACE = path.join(os.homedir(), ".jarvis", "workspace");
+
+function runClaudeCode({ prompt, resume, signal, onText, onTool }) {
+  fs.mkdirSync(WORKSPACE, { recursive: true });
+  const args = [
+    "-p",
+    "--output-format", "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--system-prompt", SYSTEM_PROMPT,
+    "--tools", "WebSearch,WebFetch",
+    "--allowedTools", "WebSearch,WebFetch",
+    "--strict-mcp-config",
+    "--safe-mode",
+    "--effort", EFFORT,
+  ];
+  if (process.env.JARVIS_CC_MODEL) args.push("--model", process.env.JARVIS_CC_MODEL);
+  if (resume) args.push("--resume", resume);
+
+  return new Promise((resolve) => {
+    const child = spawn(CLAUDE_BIN, args, { cwd: WORKSPACE, stdio: ["pipe", "pipe", "pipe"] });
+    signal.addEventListener("abort", () => child.kill("SIGTERM"), { once: true });
+    let out = "";
+    let stderr = "";
+    let result = null;
+    let text = "";
+
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+      let nl;
+      while ((nl = out.indexOf("\n")) >= 0) {
+        const line = out.slice(0, nl).trim();
+        out = out.slice(nl + 1);
+        if (!line) continue;
+        let msg;
+        try { msg = JSON.parse(line); } catch { continue; }
+        if (msg.type === "stream_event") {
+          const e = msg.event;
+          if (e?.type === "content_block_delta" && e.delta?.type === "text_delta") {
+            text += e.delta.text;
+            onText(e.delta.text);
+          } else if (e?.type === "content_block_start" && e.content_block?.type === "tool_use") {
+            onTool(e.content_block.name);
+          }
+        } else if (msg.type === "result") {
+          result = msg;
+        }
+      }
+    });
+    child.stderr.on("data", (d) => { stderr += d; });
+    child.on("error", (err) => resolve({ ok: false, text, error: String(err), result }));
+    child.on("close", (code) => {
+      const ok = code === 0 && result && !result.is_error;
+      resolve({ ok, text, result, error: ok ? "" : (result?.result || stderr || `código ${code}`) });
+    });
+    child.stdin.end(prompt);
+  });
+}
+
+async function chatWithClaudeCode(req, res) {
+  const { message, ccSession, localTime } = req.body;
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+  });
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const aborter = new AbortController();
+  res.on("close", () => aborter.abort());
+
+  const stamp = typeof localTime === "string" ? localTime.slice(0, 100) : new Date().toString();
+  const prompt = `[${stamp}] ${message.trim()}`;
+  const resume = typeof ccSession === "string" && /^[0-9a-f-]{36}$/i.test(ccSession) ? ccSession : null;
+  const opts = {
+    prompt,
+    signal: aborter.signal,
+    onText: (t) => send("text", { text: t }),
+    onTool: () => send("status", { text: "Buscando en la red…" }),
+  };
+
+  let r = await runClaudeCode({ ...opts, resume });
+  // Si la sesión anterior ya no existe, empezar una nueva.
+  if (!r.ok && resume && !r.text && !aborter.signal.aborted) r = await runClaudeCode({ ...opts, resume: null });
+  if (aborter.signal.aborted) return res.end();
+
+  if (r.ok) {
+    send("turn", {
+      ccSession: r.result.session_id,
+      messages: [
+        { role: "user", content: prompt },
+        { role: "assistant", content: [{ type: "text", text: r.text || r.result.result || "" }] },
+      ],
+    });
+    send("done", {});
+  } else {
+    console.error("Claude Code:", r.error);
+    const e = String(r.error);
+    let text = "Claude Code ha fallado. Mire la ventana de Terminal para más detalles.";
+    if (/ENOENT/.test(e)) text = "No encuentro Claude Code instalado en este equipo.";
+    else if (/log ?in|login|auth|credential|api key/i.test(e)) text = "Claude Code no tiene la sesión iniciada. Abra Terminal, ejecute claude e inicie sesión.";
+    else if (/limit|usage/i.test(e)) text = "He alcanzado el límite de uso de su plan de Claude. Inténtelo más tarde.";
+    send("error", { text });
+  }
+  res.end();
+}
+
 if (!ON_VERCEL) {
-  app.listen(PORT, () => console.log(`J.A.R.V.I.S. en línea → http://localhost:${PORT}`));
+  app.listen(PORT, () =>
+    console.log(`J.A.R.V.I.S. en línea → http://localhost:${PORT}  (motor: ${BACKEND})`),
+  );
 }
 
 export default app;
