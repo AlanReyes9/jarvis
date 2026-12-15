@@ -23,23 +23,22 @@
   };
   let ccSession = sessionStorage.getItem("jarvis.cc") || ""; // sesión de Claude Code
   let password = localStorage.getItem("jarvis.key") || "";
+  const cityInput = $("city");
+  cityInput.value = localStorage.getItem("jarvis.city") || "";
+  cityInput.onchange = () => localStorage.setItem("jarvis.city", cityInput.value.trim());
   let state = "idle"; // idle | listening | thinking | speaking
   let busy = false;
 
-  // ---------- Reloj ----------
-  const tick = () => {
-    $("clock").textContent = new Date().toLocaleString("es-ES", {
-      weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", second: "2-digit",
-    });
-  };
-  tick();
-  setInterval(tick, 1000);
-
   // ---------- Estado visual ----------
-  const LABELS = { idle: "En espera", listening: "Escuchando…", thinking: "Procesando…", speaking: "Hablando…" };
+  const LABELS = {
+    idle: "Pulsa el orbe o la barra espaciadora para hablar",
+    listening: "Te escucho…",
+    thinking: "Pensando…",
+    speaking: "Hablando. Pulsa el orbe para interrumpir",
+  };
   function setState(s, label) {
     state = s;
-    reactor.className = "reactor " + (s === "idle" ? "" : s);
+    document.body.dataset.state = s;
     statusEl.textContent = label || LABELS[s];
   }
 
@@ -53,6 +52,7 @@
     body.textContent = text;
     div.append(tag, body);
     log.append(div);
+    document.body.classList.add("chatting");
     log.scrollTop = log.scrollHeight;
     return body;
   }
@@ -106,8 +106,11 @@
     const v = voices[voiceSel.value];
     if (v) localStorage.setItem("jarvis.voice", v.name);
   };
+  const speakOn = $("speakOn");
   muteBox.checked = localStorage.getItem("jarvis.mute") === "1";
-  muteBox.onchange = () => {
+  speakOn.checked = !muteBox.checked;
+  speakOn.onchange = () => {
+    muteBox.checked = !speakOn.checked;
     localStorage.setItem("jarvis.mute", muteBox.checked ? "1" : "0");
     if (muteBox.checked && synth) synth.cancel();
   };
@@ -165,17 +168,17 @@
     speakQueue = 0;
     stopRecognition();
     liveEl.textContent = "";
-    addMsg("TÚ", text, "user");
+    addMsg("Tú", text, "user");
     setState("thinking");
 
-    const body = addMsg("JARVIS", "", "jarvis");
+    const body = addMsg("Jarvis", "", "jarvis");
     const splitter = makeSentenceSplitter();
 
     try {
       const post = () => fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-jarvis-key": password },
-        body: JSON.stringify({ message: text, history, ccSession, localTime: new Date().toString() }),
+        body: JSON.stringify({ message: text, history, ccSession, city: cityInput.value, localTime: new Date().toString() }),
       });
       let res = await post();
       if (res.status === 401) {
@@ -246,10 +249,10 @@
   // Restaurar la conversación visible tras recargar la página.
   for (const m of history) {
     if (m.role === "user" && typeof m.content === "string") {
-      addMsg("TÚ", m.content.replace(/^\[[^\]]*\]\s*/, ""), "user");
+      addMsg("Tú", m.content.replace(/^\[[^\]]*\]\s*/, ""), "user");
     } else if (m.role === "assistant" && Array.isArray(m.content)) {
       const t = m.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-      if (t) addMsg("JARVIS", t, "jarvis");
+      if (t) addMsg("Jarvis", t, "jarvis");
     }
   }
 
@@ -267,8 +270,28 @@
     ccSession = "";
     sessionStorage.removeItem("jarvis.cc");
     log.innerHTML = "";
+    document.body.classList.remove("chatting");
+    toggleSettings(false);
     setState("idle");
   };
+
+  // ---------- Panel de ajustes ----------
+  const settingsBtn = $("settingsBtn");
+  const settingsPanel = $("settings");
+  function toggleSettings(open = settingsPanel.hidden) {
+    settingsPanel.hidden = !open;
+    settingsBtn.setAttribute("aria-expanded", String(open));
+  }
+  settingsBtn.onclick = (e) => { e.stopPropagation(); toggleSettings(); };
+  document.addEventListener("click", (e) => {
+    if (!settingsPanel.hidden && !settingsPanel.contains(e.target)) toggleSettings(false);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleSettings(false); });
+
+  // Sugerencias de inicio
+  $("suggestions").querySelectorAll("button").forEach((b) => {
+    b.onclick = () => ask(b.textContent);
+  });
 
   // ---------- Reconocimiento de voz ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -349,7 +372,7 @@
     try {
       rec.start();
       recActive = true;
-      setState("listening", mode === "wake" && !awaitingCommand ? "Di «Jarvis…»" : "Escuchando…");
+      setState("listening", mode === "wake" && !awaitingCommand ? "Di «Jarvis» y tu pregunta" : "Te escucho…");
     } catch {
       recActive = false;
     }
@@ -395,12 +418,15 @@
 
   // Qué motor usa el servidor (Claude Code o API).
   fetch("/api/config").then((r) => r.json()).then((c) => {
-    $("engine").textContent = c.backend === "claude-code" ? "Motor: Claude Code" : "Motor: API de Anthropic";
+    $("engine").textContent = c.backend === "claude-code" ? "Claude Code" : "API de Anthropic";
   }).catch(() => {});
 
-  // Barra espaciadora = pulsar para hablar (si no estás escribiendo).
+  $("micBtn").onclick = () => reactor.click();
+
+  // Barra espaciadora = pulsar para hablar (si no estás escribiendo ni en un control).
   document.addEventListener("keydown", (e) => {
-    if (e.code === "Space" && document.activeElement !== input) {
+    const tag = document.activeElement?.tagName;
+    if (e.code === "Space" && !["INPUT", "SELECT", "BUTTON", "TEXTAREA"].includes(tag)) {
       e.preventDefault();
       reactor.click();
     }

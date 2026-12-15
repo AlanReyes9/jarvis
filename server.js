@@ -67,7 +67,15 @@ Tus respuestas se leen en voz alta con síntesis de voz, así que:
 - Escribe los números y símbolos de forma que suenen bien al leerlos.
 
 Tienes acceso a búsqueda web: úsala para noticias, clima, resultados deportivos, precios o cualquier dato actual.
-Cada mensaje del usuario empieza con la fecha y hora local entre corchetes; úsala cuando haga falta y no la repitas sin motivo.`;
+Cada mensaje del usuario empieza entre corchetes con la fecha y hora local y, si la conoce, su ciudad; úsalas cuando haga falta (por ejemplo, para el tiempo) y no las repitas sin motivo.
+Escribe solo la respuesta final para el usuario: no narres lo que vas a hacer ni tus razonamientos, y no escribas nada antes de usar una herramienta.`;
+
+// Contexto que acompaña a cada mensaje: fecha y hora local y ciudad del usuario.
+function contextStamp({ localTime, city }) {
+  const when = typeof localTime === "string" ? localTime.slice(0, 100) : new Date().toString();
+  const where = typeof city === "string" && city.trim() ? `; ciudad: ${city.trim().slice(0, 80)}` : "";
+  return when + where;
+}
 
 function passwordOk(given) {
   if (!PASSWORD) return true;
@@ -98,7 +106,7 @@ app.post("/api/chat", async (req, res) => {
   if (!passwordOk(req.get("x-jarvis-key"))) {
     return res.status(401).json({ error: "Contraseña incorrecta" });
   }
-  const { message, history: incoming, localTime } = req.body ?? {};
+  const { message, history: incoming } = req.body ?? {};
   if (typeof message !== "string" || !message.trim() || message.length > 4000) {
     return res.status(400).json({ error: "Mensaje no válido" });
   }
@@ -121,7 +129,7 @@ app.post("/api/chat", async (req, res) => {
   });
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
-  const stamp = typeof localTime === "string" ? localTime.slice(0, 100) : new Date().toString();
+  const stamp = contextStamp(req.body);
   const added = [{ role: "user", content: `[${stamp}] ${message.trim()}` }];
 
   const aborter = new AbortController();
@@ -246,7 +254,7 @@ function runClaudeCode({ prompt, resume, signal, onText, onTool }) {
 }
 
 async function chatWithClaudeCode(req, res) {
-  const { message, ccSession, localTime } = req.body;
+  const { message, ccSession } = req.body;
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
     "Cache-Control": "no-cache, no-transform",
@@ -256,7 +264,7 @@ async function chatWithClaudeCode(req, res) {
   const aborter = new AbortController();
   res.on("close", () => aborter.abort());
 
-  const stamp = typeof localTime === "string" ? localTime.slice(0, 100) : new Date().toString();
+  const stamp = contextStamp(req.body);
   const prompt = `[${stamp}] ${message.trim()}`;
   const resume = typeof ccSession === "string" && /^[0-9a-f-]{36}$/i.test(ccSession) ? ccSession : null;
   const opts = {
