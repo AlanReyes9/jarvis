@@ -14,7 +14,16 @@ Asistente personal de voz en español, al estilo de Iron Man, que funciona en el
 - Credenciales de la API de Anthropic
 - **Chrome o Edge** para la voz (Firefox y Safari no tienen reconocimiento de voz completo; el texto funciona igual)
 
-## Puesta en marcha
+## Instalar en Mac (lo más fácil)
+
+1. Instala Node.js (versión LTS) desde https://nodejs.org.
+2. Descarga este repositorio (botón **Code → Download ZIP** en GitHub) y descomprímelo, por ejemplo en tu carpeta de usuario.
+3. Haz doble clic en **Jarvis.command**. La primera vez macOS puede bloquearlo: clic derecho → **Abrir** → **Abrir**.
+4. Pega tu clave de API de Anthropic cuando te la pida (se guarda en `.env`, solo en tu Mac).
+
+Se abre el navegador con Jarvis. Para apagarlo, cierra la ventana de Terminal. Usa Chrome para la voz.
+
+## Puesta en marcha (manual)
 
 ```bash
 npm install
