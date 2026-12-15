@@ -506,7 +506,7 @@ export async function chatWithOllama({ req, res, userName, stamp, defaultFullAcc
     if (/ECONNREFUSED|fetch failed/i.test(e + (err?.cause?.code || ""))) text = "Ollama no está en marcha. Ábralo o ejecute ollama serve.";
     else if (err.status === 404 || /not found/i.test(e)) text = `No tengo descargado el modelo ${OLLAMA_MODEL}. Ejecute: ollama pull ${OLLAMA_MODEL}`;
     else if (/does not support tools/i.test(e)) text = `El modelo ${OLLAMA_MODEL} no admite herramientas. Use qwen3:8b u otro con soporte de herramientas.`;
-    else if (/memory|out of memory/i.test(e)) text = "No hay memoria suficiente para el modelo. Pruebe con uno más pequeño, como qwen3:4b.";
+    else if (/memory|out of memory/i.test(e)) text = "No hay memoria suficiente para el modelo. Cierre otros programas o use un modelo más pequeño.";
     send("error", { text, detail: e.slice(0, 300) });
   }
   res.end();

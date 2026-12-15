@@ -28,7 +28,7 @@ El instalador pone Ollama y el modelo (unos 5 GB), Node.js si no lo tienes, la v
 { "mcpServers": { "calendario": { "command": "npx", "args": ["-y", "nombre-del-servidor-mcp"], "env": {} } } }
 ```
 
-**Si va lento**, usa un modelo más pequeño: ejecuta `ollama pull qwen3:4b`, cambia `JARVIS_OLLAMA_MODEL=qwen3:4b` en `~/.jarvis/.env` y reinicia el servicio.
+**Para cambiar de modelo**, descarga otro que admita herramientas (por ejemplo, `ollama pull qwen3:14b` si tienes 32 GB), cambia `JARVIS_OLLAMA_MODEL` en `~/.jarvis/.env` y reinicia el servicio. Los modelos más pequeños gastan menos memoria, pero se equivocan más al usar las herramientas.
 
 Para desinstalarlo:
 

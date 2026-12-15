@@ -127,8 +127,8 @@ Restart=on-failure
 WantedBy=default.target
 EOF
 if systemctl --user daemon-reload 2>/dev/null; then
-  systemctl --user enable --now jarvis.service
-  systemctl --user restart jarvis.service
+  systemctl --user enable --now jarvis.service || warn "No se pudo activar el servicio; el icono arrancará Jarvis."
+  systemctl --user restart jarvis.service 2>/dev/null || true
 else
   warn "No hay systemd de usuario: el icono arrancará Jarvis cuando lo abras."
 fi
@@ -137,8 +137,9 @@ fi
 if ! command -v google-chrome >/dev/null && ! command -v google-chrome-stable >/dev/null; then
   warn "El micrófono necesita Google Chrome (Chromium y Firefox no reconocen la voz)."
   if [ "$PKG" = "apt" ] && [ "$ARCH" = "x86_64" ] && [ "$(ask '¿Instalo Google Chrome ahora? [S/n]: ')" != "n" ]; then
-    curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-    sudo apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb
+    { curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb &&
+      sudo apt-get install -y /tmp/chrome.deb; } || warn "No se pudo instalar Chrome; instálalo desde https://www.google.com/chrome/"
+    rm -f /tmp/chrome.deb
   else
     warn "Instálalo desde https://www.google.com/chrome/ y abre Jarvis después."
   fi
