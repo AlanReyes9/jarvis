@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>J.A.R.V.I.S.</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="grid-bg"></div>
+
+  <header>
+    <h1>J.A.R.V.I.S.</h1>
+    <p class="subtitle">Just A Rather Very Intelligent System</p>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <main>
+    <button id="reactor" class="reactor" aria-label="Pulsa para hablar" title="Pulsa para hablar (o barra espaciadora)">
+      <span class="ring r1"></span>
+      <span class="ring r2"></span>
+      <span class="ring r3"></span>
+      <span class="core"></span>
+    </button>
+    <div id="status" class="status">En espera</div>
+    <div id="live" class="live"></div>
+
+    <section id="log" class="log" aria-live="polite"></section>
+
+    <form id="form" class="input-row">
+      <input id="input" type="text" placeholder="Escribe una orden o pulsa el reactor para hablar…" autocomplete="off" />
+      <button type="submit">Enviar</button>
+    </form>
+
+    <div class="controls">
+      <label><input type="checkbox" id="wake" /> Escucha continua (di «Jarvis…»)</label>
+      <label><input type="checkbox" id="mute" /> Silenciar voz</label>
+      <select id="voice" title="Voz"></select>
+      <button id="reset" type="button">Nueva conversación</button>
+    </div>
+    <p id="support" class="support"></p>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

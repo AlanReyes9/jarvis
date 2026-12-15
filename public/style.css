@@ -1,0 +1,154 @@
+:root {
+  --cyan: #3fd8ff;
+  --cyan-dim: #1b6f8a;
+  --bg: #02070d;
+  --panel: rgba(10, 30, 45, 0.6);
+  --text: #cdefff;
+  --warn: #ffb347;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at center, #062033 0%, var(--bg) 70%);
+  color: var(--text);
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: hidden;
+}
+
+.grid-bg {
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(63, 216, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(63, 216, 255, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+}
+
+header { text-align: center; margin-top: 28px; position: relative; }
+h1 {
+  margin: 0;
+  letter-spacing: 0.5em;
+  font-weight: 300;
+  color: var(--cyan);
+  text-shadow: 0 0 12px var(--cyan);
+}
+.subtitle { margin: 4px 0 0; font-size: 0.8rem; letter-spacing: 0.2em; opacity: 0.6; }
+.clock { margin-top: 8px; font-variant-numeric: tabular-nums; opacity: 0.8; }
+
+main {
+  width: min(760px, 94vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+/* Reactor */
+.reactor {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  margin: 28px 0 10px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid var(--cyan);
+  box-shadow: 0 0 12px var(--cyan), inset 0 0 12px var(--cyan);
+}
+.r1 { inset: 0; border-style: dashed; animation: spin 18s linear infinite; opacity: 0.6; }
+.r2 { inset: 22px; border-width: 4px; border-color: var(--cyan) transparent var(--cyan) transparent; animation: spin 6s linear infinite reverse; }
+.r3 { inset: 48px; opacity: 0.8; }
+.core {
+  position: absolute;
+  inset: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--cyan) 45%, transparent 75%);
+  box-shadow: 0 0 30px var(--cyan);
+  animation: breathe 3s ease-in-out infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(0.85); opacity: 0.75; } }
+
+.reactor.listening .core { animation: pulse 0.6s ease-in-out infinite; }
+.reactor.thinking .r2 { animation-duration: 1s; }
+.reactor.speaking .core { animation: pulse 0.35s ease-in-out infinite; }
+.reactor.listening .ring { border-color: #7dffb0; box-shadow: 0 0 14px #7dffb0; }
+@keyframes pulse { 50% { transform: scale(1.25); } }
+
+.status {
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  font-size: 0.8rem;
+  color: var(--cyan);
+  min-height: 1.2em;
+}
+.live { min-height: 1.4em; margin-top: 6px; font-style: italic; opacity: 0.7; text-align: center; }
+
+.log {
+  width: 100%;
+  margin-top: 16px;
+  max-height: 38vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px;
+}
+.msg {
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--panel);
+  border-left: 3px solid var(--cyan);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.msg.user { border-left-color: #7dffb0; align-self: flex-end; max-width: 85%; }
+.msg.jarvis { align-self: flex-start; max-width: 92%; }
+.msg.error { border-left-color: var(--warn); color: var(--warn); }
+.msg .who { display: block; font-size: 0.7rem; letter-spacing: 0.2em; opacity: 0.55; margin-bottom: 2px; }
+
+.input-row { width: 100%; display: flex; gap: 8px; margin-top: 16px; }
+input[type="text"], select {
+  background: var(--panel);
+  border: 1px solid var(--cyan-dim);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-size: 1rem;
+}
+input[type="text"] { flex: 1; }
+input[type="text"]:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px var(--cyan-dim); }
+button[type="submit"], #reset {
+  background: transparent;
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+  border-radius: 4px;
+  padding: 10px 16px;
+  cursor: pointer;
+  letter-spacing: 0.1em;
+}
+button[type="submit"]:hover, #reset:hover { background: rgba(63, 216, 255, 0.12); }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  margin: 14px 0 6px;
+  font-size: 0.85rem;
+}
+.controls select { padding: 6px 8px; font-size: 0.85rem; max-width: 220px; }
+.support { color: var(--warn); font-size: 0.8rem; text-align: center; min-height: 1em; }

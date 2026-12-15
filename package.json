@@ -1,0 +1,28 @@
+{
+  "name": "jarvis",
+  "version": "1.0.0",
+  "description": "J.A.R.V.I.S.: asistente de voz en español con Claude",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlanReyes9/jarvis.git"
+  },
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/AlanReyes9/jarvis/issues"
+  },
+  "homepage": "https://github.com/AlanReyes9/jarvis#readme",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "express": "^5.3.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true
+}
