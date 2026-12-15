@@ -28,7 +28,9 @@ En tu Mac, Jarvis usa **Claude Code** con tu suscripción de Claude: no necesita
 Se crea **Jarvis.app** en Aplicaciones (con su icono). Ábrela desde Launchpad: arranca Jarvis en su propia ventana y, al cerrarla, se apaga. Para actualizar, repite el paso 2.
 
 - Todo se guarda en `~/.jarvis` (configuración en `~/.jarvis/.env`, registro en `~/.jarvis/jarvis.log`).
-- Con Claude Code, Jarvis solo puede buscar y leer páginas web: no toca tus archivos ni ejecuta comandos.
+- **Control total** (activado por defecto; se cambia en Ajustes): Jarvis hace todo lo que hace Claude Code en tu Mac (comandos, archivos, apps) y usa tus conectores y MCP de Claude, como Google Calendar o Gmail. Los permisos los decide el modo «auto» de Claude Code, que aprueba lo seguro y bloquea lo arriesgado, y Jarvis confirma antes de acciones delicadas. Desactivado, solo busca y lee en la web.
+- Conectores: Jarvis usa los mismos que ve Claude Code. Para comprobarlos, ejecuta `claude` en Terminal y escribe `/mcp`; los que pongan que necesitan autorización, actívalos desde ahí.
+- El servidor solo acepta conexiones de tu propio Mac (no de la red ni de otras webs).
 - Voz más natural: en **Ajustes del Sistema → Accesibilidad → Contenido leído → Voz del sistema → Gestionar voces**, descarga una voz española «Mejorada» o «Premium» (por ejemplo Jorge o Mónica) y elígela en Jarvis con «Probar voz».
 - Desinstalar: `rm -rf ~/.jarvis /Applications/Jarvis.app`
 
@@ -79,6 +81,9 @@ El servidor exporta la app de Express, así que Vercel la detecta sola (`public/
 | `JARVIS_BACKEND` | `claude-code` si está instalado (en local); `api` en Vercel | Motor: Claude Code o la API de Anthropic |
 | `JARVIS_MODEL` | `claude-opus-5-5` | Modelo de Claude (motor `api`) |
 | `JARVIS_CC_MODEL` | el de Claude Code | Modelo de Claude (motor `claude-code`) |
+| `JARVIS_FULL_ACCESS` | `1` | `0` para que el control total empiece desactivado |
+| `JARVIS_CC_PERMISSION` | `auto` | Modo de permisos de Claude Code en control total (`auto`, `acceptEdits`, `bypassPermissions`…) |
+| `JARVIS_WORKDIR` | tu carpeta de usuario | Carpeta donde trabaja Jarvis en control total |
 | `JARVIS_EFFORT` | `low` | Esfuerzo de razonamiento (`low`, `medium`, `high`…). Más alto = más listo pero más lento |
 
 ## Estructura

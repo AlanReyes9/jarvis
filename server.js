@@ -77,6 +77,20 @@ function contextStamp({ localTime, city }) {
   return when + where;
 }
 
+// Personalidad de Jarvis cuando trabaja con todas las capacidades de Claude Code
+// (se añade al prompt de sistema de Claude Code, que conserva sus herramientas).
+const FULL_ACCESS_PROMPT = `Además de tus capacidades habituales, eres J.A.R.V.I.S., el asistente personal de voz de tu usuario.
+Te diriges a él como "${USER_NAME}" y hablas siempre en español, con tono educado, sereno y un humor británico seco y sutil.
+
+Trabajas en su Mac: puedes usar todas tus herramientas (comandos, archivos, aplicaciones, la web) y los conectores MCP disponibles, como su calendario o su correo. Úsalos con iniciativa para cumplir lo que pide.
+Antes de acciones que no se pueden deshacer o que afectan a otras personas (borrar archivos, enviar correos o mensajes, aceptar o cancelar reuniones, compras), confirma en una frase y espera su respuesta, salvo que ya te lo haya pedido de forma explícita.
+
+Tus respuestas se leen en voz alta:
+- Sé breve: normalmente una a tres frases. Amplía solo si te lo piden.
+- No uses Markdown, listas con viñetas, tablas, emojis ni bloques de código; no leas rutas ni código en voz alta salvo que te lo pidan.
+- Si vas a usar herramientas, puedes decir antes una frase muy corta, por ejemplo «Un momento, reviso su calendario».
+Cada mensaje empieza entre corchetes con la fecha y hora local y, si la conoce, su ciudad.`;
+
 function passwordOk(given) {
   if (!PASSWORD) return true;
   const a = Buffer.from(String(given ?? ""));
@@ -92,11 +106,23 @@ function trimHistory(history) {
 }
 
 const app = express();
+// En local, Jarvis puede actuar en el Mac: solo se aceptan peticiones de este
+// mismo equipo y de su propia página (no de otras webs ni de la red local).
+if (!ON_VERCEL) {
+  const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+  app.use((req, res, next) => {
+    const origin = req.get("origin");
+    const hostOk = LOCAL_HOST.test(req.get("host") || "");
+    const originOk = !origin || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
+    if (!hostOk || !originOk) return res.status(403).json({ error: "Acceso no permitido" });
+    next();
+  });
+}
 app.use(express.json({ limit: "4mb" }));
 app.use(express.static(path.join(here, "public"))); // en Vercel, public/ lo sirve la CDN
 
 app.get("/api/config", (req, res) => {
-  res.json({ needsPassword: Boolean(PASSWORD), backend: BACKEND });
+  res.json({ needsPassword: Boolean(PASSWORD), backend: BACKEND, fullAccessDefault: FULL_ACCESS_DEFAULT });
 });
 
 app.post("/api/chat", async (req, res) => {
@@ -187,29 +213,41 @@ app.post("/api/chat", async (req, res) => {
 
 // ---------- Motor Claude Code ----------
 // Ejecuta `claude -p` en modo streaming. La conversación continúa con --resume <sesión>.
-// Solo puede buscar y leer en la web: sin acceso a archivos ni comandos de tu Mac.
+// Dos niveles:
+//  - Control total (por defecto): todas las herramientas de Claude Code, tus conectores
+//    y MCP (calendario, correo…), trabajando en tu carpeta de usuario. Los permisos
+//    los decide el modo «auto» de Claude Code: aprueba lo seguro y bloquea lo arriesgado.
+//  - Solo información: únicamente búsqueda y lectura web.
 const WORKSPACE = path.join(os.homedir(), ".jarvis", "workspace");
+const WORKDIR = process.env.JARVIS_WORKDIR || os.homedir();
+const PERMISSION_MODE = process.env.JARVIS_CC_PERMISSION || "auto";
+const FULL_ACCESS_DEFAULT = process.env.JARVIS_FULL_ACCESS !== "0";
 
-function runClaudeCode({ prompt, resume, signal, onText, onTool }) {
+function runClaudeCode({ prompt, resume, fullAccess, signal, onText, onTool }) {
   fs.mkdirSync(WORKSPACE, { recursive: true });
-  const args = [
-    "-p",
-    "--output-format", "stream-json",
-    "--verbose",
-    "--include-partial-messages",
-    "--system-prompt", SYSTEM_PROMPT,
-    "--tools", "WebSearch,WebFetch",
-    "--allowedTools", "WebSearch,WebFetch",
-    "--strict-mcp-config",
-    "--safe-mode",
-    "--effort", EFFORT,
-  ];
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
+  if (fullAccess) {
+    args.push(
+      "--append-system-prompt", FULL_ACCESS_PROMPT,
+      "--permission-mode", PERMISSION_MODE,
+      "--effort", process.env.JARVIS_CC_EFFORT || "medium",
+    );
+  } else {
+    args.push(
+      "--system-prompt", SYSTEM_PROMPT,
+      "--tools", "WebSearch,WebFetch",
+      "--allowedTools", "WebSearch,WebFetch",
+      "--strict-mcp-config",
+      "--safe-mode",
+      "--effort", EFFORT,
+    );
+  }
   if (process.env.JARVIS_CC_MODEL) args.push("--model", process.env.JARVIS_CC_MODEL);
   if (resume) args.push("--resume", resume);
 
   return new Promise((resolve) => {
     const child = spawn(CLAUDE_BIN || "claude", args, {
-      cwd: WORKSPACE,
+      cwd: fullAccess ? WORKDIR : WORKSPACE,
       stdio: ["pipe", "pipe", "pipe"],
       // Que Claude Code encuentre node y sus herramientas aunque la app arranque con un PATH mínimo.
       env: { ...process.env, PATH: [path.dirname(CLAUDE_BIN || "claude"), path.dirname(process.execPath), process.env.PATH].join(path.delimiter) },
@@ -219,6 +257,7 @@ function runClaudeCode({ prompt, resume, signal, onText, onTool }) {
     let stderr = "";
     let result = null;
     let text = "";
+    let toolSinceText = false;
 
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
@@ -232,11 +271,19 @@ function runClaudeCode({ prompt, resume, signal, onText, onTool }) {
         try { msg = JSON.parse(line); } catch { continue; }
         if (msg.type === "stream_event") {
           const e = msg.event;
+          // Solo el agente principal (no subagentes) habla con el usuario.
+          if (msg.parent_tool_use_id) continue;
           if (e?.type === "content_block_delta" && e.delta?.type === "text_delta") {
-            text += e.delta.text;
-            onText(e.delta.text);
-          } else if (e?.type === "content_block_start" && e.content_block?.type === "tool_use") {
-            onTool(e.content_block.name);
+            let t = e.delta.text;
+            // Texto nuevo tras usar herramientas: separarlo del anterior.
+            if (toolSinceText && text) t = "\n\n" + t.replace(/^\s+/, "");
+            toolSinceText = false;
+            text += t;
+            onText(t);
+          } else if (e?.type === "content_block_start" &&
+                     ["tool_use", "server_tool_use", "mcp_tool_use"].includes(e.content_block?.type)) {
+            toolSinceText = true;
+            onTool(e.content_block.name || "");
           }
         } else if (msg.type === "result") {
           result = msg;
@@ -253,8 +300,35 @@ function runClaudeCode({ prompt, resume, signal, onText, onTool }) {
   });
 }
 
+// Qué está haciendo Jarvis, en palabras sencillas.
+function toolLabel(name) {
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
+  if (mcp) {
+    const app = mcp[1].replace(/^claude_ai_|^plugin_[^_]+_/i, "").replace(/[_-]+/g, " ").trim();
+    return `Usando ${app}…`;
+  }
+  if (/calendar/i.test(name)) return "Consultando su calendario…";
+  const labels = {
+    WebSearch: "Buscando en la red…",
+    WebFetch: "Leyendo una página web…",
+    web_search: "Buscando en la red…",
+    web_fetch: "Leyendo una página web…",
+    Bash: "Ejecutando un comando…",
+    Read: "Leyendo archivos…",
+    Glob: "Buscando archivos…",
+    Grep: "Buscando en archivos…",
+    Edit: "Editando archivos…",
+    Write: "Escribiendo un archivo…",
+    Agent: "Delegando una tarea…",
+    Task: "Delegando una tarea…",
+    TodoWrite: "Organizando la tarea…",
+  };
+  return labels[name] || "Trabajando en ello…";
+}
+
 async function chatWithClaudeCode(req, res) {
   const { message, ccSession } = req.body;
+  const fullAccess = typeof req.body.fullAccess === "boolean" ? req.body.fullAccess : FULL_ACCESS_DEFAULT;
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
     "Cache-Control": "no-cache, no-transform",
@@ -271,7 +345,8 @@ async function chatWithClaudeCode(req, res) {
     prompt,
     signal: aborter.signal,
     onText: (t) => send("text", { text: t }),
-    onTool: () => send("status", { text: "Buscando en la red…" }),
+    fullAccess,
+    onTool: (name) => send("status", { text: toolLabel(name) }),
   };
 
   let r = await runClaudeCode({ ...opts, resume });
@@ -295,13 +370,15 @@ async function chatWithClaudeCode(req, res) {
     if (/ENOENT/.test(e)) text = "No encuentro Claude Code instalado en este equipo.";
     else if (/log ?in|login|auth|credential|api key/i.test(e)) text = "Claude Code no tiene la sesión iniciada. Abra Terminal, ejecute claude e inicie sesión.";
     else if (/limit|usage/i.test(e)) text = "He alcanzado el límite de uso de su plan de Claude. Inténtelo más tarde.";
+    else if (/permission.?mode|auto mode/i.test(e)) text = "Su plan no permite el modo de permisos automático. Cambie JARVIS_CC_PERMISSION en la configuración.";
     send("error", { text, detail: e.slice(0, 300) });
   }
   res.end();
 }
 
 if (!ON_VERCEL) {
-  app.listen(PORT, () =>
+  // Solo en este Mac: nadie más de la red puede conectarse.
+  app.listen(PORT, process.env.JARVIS_HOST || "127.0.0.1", () =>
     console.log(
       `J.A.R.V.I.S. en línea → http://localhost:${PORT}  (motor: ${BACKEND}${CLAUDE_BIN ? ", " + CLAUDE_BIN : ""})`,
     ),

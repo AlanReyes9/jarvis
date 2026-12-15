@@ -23,6 +23,8 @@
   };
   let ccSession = sessionStorage.getItem("jarvis.cc") || ""; // sesión de Claude Code
   let password = localStorage.getItem("jarvis.key") || "";
+  const fullAccessBox = $("fullAccess");
+  fullAccessBox.onchange = () => localStorage.setItem("jarvis.full", fullAccessBox.checked ? "1" : "0");
   const cityInput = $("city");
   cityInput.value = localStorage.getItem("jarvis.city") || "";
   cityInput.onchange = () => localStorage.setItem("jarvis.city", cityInput.value.trim());
@@ -178,7 +180,10 @@
       const post = () => fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-jarvis-key": password },
-        body: JSON.stringify({ message: text, history, ccSession, city: cityInput.value, localTime: new Date().toString() }),
+        body: JSON.stringify({
+          message: text, history, ccSession, city: cityInput.value,
+          fullAccess: fullAccessBox.checked, localTime: new Date().toString(),
+        }),
       });
       let res = await post();
       if (res.status === 401) {
@@ -216,6 +221,7 @@
             }
           } else if (ev === "status") {
             if (state === "thinking") setState("thinking", data.text);
+            else statusEl.textContent = data.text;
           } else if (ev === "text") {
             body.textContent += data.text;
             log.scrollTop = log.scrollHeight;
@@ -419,6 +425,11 @@
   // Qué motor usa el servidor (Claude Code o API).
   fetch("/api/config").then((r) => r.json()).then((c) => {
     $("engine").textContent = c.backend === "claude-code" ? "Claude Code" : "API de Anthropic";
+    if (c.backend === "claude-code") {
+      $("fullAccessRow").hidden = false;
+      const saved = localStorage.getItem("jarvis.full");
+      fullAccessBox.checked = saved === null ? c.fullAccessDefault !== false : saved === "1";
+    }
   }).catch(() => {});
 
   $("micBtn").onclick = () => reactor.click();
