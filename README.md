@@ -44,19 +44,23 @@ systemctl --user disable --now jarvis; rm -rf ~/.jarvis ~/.local/bin/jarvis ~/.l
 
 ## Instalar en Mac como app (Intel o Apple Silicon)
 
-En tu Mac, Jarvis usa **Claude Code** con tu suscripción de Claude: no necesitas clave de API.
+El instalador te pregunta qué cerebro quieres:
 
-1. Instala **Node.js** (versión LTS) desde https://nodejs.org y **Google Chrome** (lo usa para el micrófono).
+- **1) Gratis y local con Ollama** (opción por defecto): el modelo Lexi 8B corre en tu Mac, sin cuentas ni costes. Necesita **macOS Sonoma (14) o posterior** y, mejor, **16 GB de RAM**. En los Mac Intel no hay aceleración por GPU, así que cada respuesta tarda unos segundos. Tiene las mismas herramientas que en Linux y, además, maneja Calendario, Música, Recordatorios y otras apps del Mac con AppleScript.
+- **2) Claude Code**: más listo y rápido; usa tu suscripción de Claude, sin clave de API.
+
+1. Instala **Google Chrome**, que Jarvis usa para el micrófono. Si no tienes Node.js, el instalador lo descarga solo.
 2. Abre **Terminal** y pega:
    ```bash
    curl -fsSL https://raw.githubusercontent.com/AlanReyes9/jarvis/claude/magical-bohr-5pgj47/mac/install.sh | bash
    ```
-3. Si te avisa de que Claude Code no tiene la sesión iniciada, escribe `claude` en Terminal, inicia sesión y sal con `/exit`.
+   Si eliges Ollama, el instalador descarga Ollama y el modelo (unos 5 GB). Para elegir sin que pregunte, ejecuta `JARVIS_ENGINE=ollama bash` (o `JARVIS_ENGINE=claude bash`) en lugar de `bash` al final del comando.
+3. Con Claude Code: si te avisa de que no tiene la sesión iniciada, escribe `claude` en Terminal, inicia sesión y sal con `/exit`.
 
 Se crea **Jarvis.app** en Aplicaciones (con su icono). Ábrela desde Launchpad: arranca Jarvis en su propia ventana y, al cerrarla, se apaga. Para actualizar, repite el paso 2.
 
 - Todo se guarda en `~/.jarvis` (configuración en `~/.jarvis/.env`, registro en `~/.jarvis/jarvis.log`).
-- **Control total** (activado por defecto; se cambia en Ajustes): Jarvis hace todo lo que hace Claude Code en tu Mac (comandos, archivos, apps) y usa tus conectores y MCP de Claude, como Google Calendar o Gmail. Los permisos los decide el modo «auto» de Claude Code, que aprueba lo seguro y bloquea lo arriesgado, y Jarvis confirma antes de acciones delicadas. Desactivado, solo busca y lee en la web.
+- **Control total** (activado por defecto; se cambia en Ajustes). Con Ollama, Jarvis usa sus propias herramientas y pide tu «sí» antes de acciones peligrosas. Con Claude Code, Jarvis hace todo lo que hace Claude Code en tu Mac (comandos, archivos, apps) y usa tus conectores y MCP de Claude, como Google Calendar o Gmail. Los permisos los decide el modo «auto» de Claude Code, que aprueba lo seguro y bloquea lo arriesgado, y Jarvis confirma antes de acciones delicadas. Desactivado, solo busca y lee en la web.
 - Conectores: Jarvis usa los mismos que ve Claude Code. Para comprobarlos, ejecuta `claude` en Terminal y escribe `/mcp`; los que pongan que necesitan autorización, actívalos desde ahí.
 - El servidor solo acepta conexiones de tu propio Mac (no de la red ni de otras webs).
 - Voz más natural: en **Ajustes del Sistema → Accesibilidad → Contenido leído → Voz del sistema → Gestionar voces**, descarga una voz española «Mejorada» o «Premium» (por ejemplo Jorge o Mónica) y elígela en Jarvis con «Probar voz».

@@ -159,7 +159,18 @@
     playChain = playChain.then(async () => {
       const blob = await audio;
       if (gen !== speechGen) return;
-      if (!blob) return finish();
+      if (!blob) {
+        // Si Piper falla, decir la frase con la voz del navegador.
+        if (synth) {
+          await new Promise((resolve) => {
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = LANG;
+            u.onend = u.onerror = resolve;
+            synth.speak(u);
+          });
+        }
+        return finish();
+      }
       const url = URL.createObjectURL(blob);
       await new Promise((resolve) => {
         const a = new Audio(url);

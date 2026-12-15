@@ -20,6 +20,8 @@ const MAX_STEPS = 10; // rondas de herramientas por petición
 const MAX_HISTORY = 30;
 const HOME = os.homedir();
 const WORKDIR = process.env.JARVIS_WORKDIR || HOME;
+const IS_MAC = process.platform === "darwin";
+const OS_NAME = IS_MAC ? "Mac (macOS)" : "Linux";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
 export function ollamaPrompt(userName, fullAccess) {
@@ -35,8 +37,8 @@ Para datos actuales (noticias, precios, resultados, el tiempo) usa tus herramien
   if (!fullAccess) return base;
   return `${base}
 
-Trabajas en el ordenador Linux de tu usuario (carpeta personal: ${HOME}) y tienes control total mediante herramientas: ejecutar comandos, leer y escribir archivos, abrir aplicaciones y páginas, buscar en la web y los conectores configurados. Úsalas con iniciativa para cumplir lo que pide, comprobando el resultado.
-Para consultar información o hacer cosas inofensivas (ver la memoria o el disco, abrir una aplicación o una web, buscar, leer archivos, subir el volumen) actúa directamente, sin pedir permiso: por ejemplo, si te preguntan por la memoria, llama a ejecutar_comando con «free -h».
+Trabajas en el ordenador ${OS_NAME} de tu usuario (carpeta personal: ${HOME}) y tienes control total mediante herramientas: ejecutar comandos, leer y escribir archivos, abrir aplicaciones y páginas, buscar en la web y los conectores configurados. Úsalas con iniciativa para cumplir lo que pide, comprobando el resultado.
+Para consultar información o hacer cosas inofensivas (ver la memoria o el disco, abrir una aplicación o una web, buscar, leer archivos, subir el volumen) actúa directamente, sin pedir permiso: por ejemplo, si te preguntan por la memoria, llama a ejecutar_comando con ${IS_MAC ? "«top -l 1 | grep PhysMem»" : "«free -h»"}.${IS_MAC ? "\nPara el calendario, los recordatorios, la música o el correo del Mac usa AppleScript con ejecutar_comando (osascript), por ejemplo con la app Calendario." : ""}
 Para usar una herramienta, llámala de verdad; nunca escribas la llamada como texto.
 Antes de algo que no se puede deshacer o que afecta a otras personas (borrar o sobrescribir archivos, enviar mensajes o correos, instalar o desinstalar programas, apagar o reiniciar), describe la acción en una frase y pregunta si quiere que la hagas. Hazla solo cuando te diga que sí. Si una herramienta responde «PENDIENTE DE CONFIRMACIÓN», no se ha hecho nada: pregunta y espera.
 No puedes usar sudo: si algo necesita permisos de administrador, dile el comando para que lo ejecute él.`;
@@ -186,11 +188,17 @@ async function weather(place) {
   return `Lugar: ${where}\nAhora: ${desc}, ${c?.temp_C}°C (sensación ${c?.FeelsLikeC}°C), humedad ${c?.humidity}%, viento ${c?.windspeedKmph} km/h\n${days.join("\n")}`;
 }
 
-function openTarget(target) {
+async function openTarget(target) {
   const t = String(target || "").trim();
   if (!t) return "Falta qué abrir.";
   const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^www\./i.test(t);
   const isPath = !isUrl && (t.startsWith("/") || t.startsWith("~") || fs.existsSync(resolvePath(t)));
+  if (IS_MAC) {
+    // macOS: open abre webs y archivos; open -a, aplicaciones por su nombre.
+    const what = isUrl ? (t.startsWith("www.") ? "https://" + t : t) : isPath ? resolvePath(t) : null;
+    const r = await runShell(what ? `open ${JSON.stringify(what)}` : `open -a ${JSON.stringify(t)}`, { timeout: 15000 });
+    return /código de salida: 0/.test(r) ? `Abriendo ${t}.` : `No he podido abrir ${t}: ${r}`;
+  }
   let cmd, args;
   if (isUrl) [cmd, args] = ["xdg-open", [t.startsWith("www.") ? "https://" + t : t]];
   else if (isPath) [cmd, args] = ["xdg-open", [resolvePath(t)]];
@@ -247,7 +255,7 @@ const LOCAL_TOOLS = {
 
 const FULL_TOOLS = {
   ejecutar_comando: {
-    info: fn("ejecutar_comando", "Ejecuta un comando de bash en el ordenador Linux del usuario y devuelve su salida. Sirve para casi todo: información del sistema, programas, archivos, red, volumen (pactl/amixer), notificaciones (notify-send), etc. Para lanzar programas gráficos usa abrir.", { comando: str("Comando de bash") }),
+    info: fn("ejecutar_comando", `Ejecuta un comando de bash en el ordenador ${OS_NAME} del usuario y devuelve su salida. Sirve para casi todo: información del sistema, programas, archivos, red, ${IS_MAC ? "volumen (osascript -e \"set volume output volume 50\"), notificaciones (osascript -e 'display notification \"…\"'), calendario y apps (osascript)" : "volumen (pactl/amixer), notificaciones (notify-send)"}, etc. Para lanzar programas gráficos usa abrir.`, { comando: str("Comando de bash") }),
     label: "Ejecutando un comando…",
     run: ({ comando }, ctx) => {
       const c = String(comando || "");
@@ -285,7 +293,9 @@ const FULL_TOOLS = {
       if (!fs.existsSync(p)) return `No existe ${p}.`;
       if (p === HOME || p === "/" || HOME.startsWith(p + "/")) return "No ejecutado: no se puede borrar la carpeta personal ni el sistema.";
       if (!ctx.confirmed) return needsConfirm(`se movería a la Papelera ${p}`);
-      const r = await runShell(`gio trash -- ${JSON.stringify(p)} || trash-put -- ${JSON.stringify(p)}`, { timeout: 30000 });
+      const r = await runShell(IS_MAC
+        ? `osascript -e 'on run argv' -e 'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)' -e 'end run' ${JSON.stringify(p)}`
+        : `gio trash -- ${JSON.stringify(p)} || trash-put -- ${JSON.stringify(p)}`, { timeout: 30000 });
       return fs.existsSync(p) ? `No se ha podido mover a la Papelera: ${r}` : `Movido a la Papelera: ${p}.`;
     },
   },

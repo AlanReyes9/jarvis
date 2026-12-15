@@ -19,7 +19,7 @@ PORT=3456
 say()  { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }
 die()  { printf '\033[1;31m✗ %s\033[0m\n' "$*"; exit 1; }
-ask()  { local a=""; if [ -r /dev/tty ]; then read -r -p "$1" a < /dev/tty || true; fi; echo "$a"; }
+ask()  { local a=""; if [ -r /dev/tty ]; then { read -r -p "$1" a </dev/tty; } 2>/dev/null || true; fi; echo "$a"; }
 
 [ "$(uname -s)" = "Linux" ] || die "Este instalador es para Linux."
 [ "$(id -u)" -ne 0 ] || die "Ejecútalo como tu usuario normal (sin sudo); te pedirá la contraseña cuando haga falta."
